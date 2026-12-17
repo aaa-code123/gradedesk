@@ -125,6 +125,7 @@ def _settings_page(request: Request, user, *, error: str | None = None, message:
         {
             "settings": user_keys.get_settings(db, user["id"]),
             "keys": user_keys.list_keys(db, user["id"]),
+            "broken": user_keys.broken_key_ids(db, request.app.state.cipher, user["id"]),
             "specs": SPECS,
             "model_choices": user_keys.MODEL_CHOICES,
             "ai": request.app.state.grading.describe(user["id"]),

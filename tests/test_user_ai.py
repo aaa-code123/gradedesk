@@ -122,7 +122,24 @@ def test_unreadable_key_is_reported(client, app, user_id):
     user_keys.save_settings(app.state.db, Fernet(Fernet.generate_key()), user_id, "groq", None, "k")
     ai = app.state.grading.describe(user_id)
     assert ai["key_error"] and "重新輸入" in ai["key_error"] and ai["shared"]
-    assert "無法解密" in client.get("/settings").text
+    page = client.get("/settings").text
+    assert "無法解密" in page and "/delete" in page  # 解不開也列出金鑰，才能刪除
+
+
+def test_unreadable_key_is_skipped_when_another_works(client, app, user_id, db):
+    """資料搬到別台主機：舊金鑰解不開、排第一；新加的那把照常使用，設定頁標出舊的請刪除。"""
+    user_keys.add_key(db, Fernet(Fernet.generate_key()), user_id, "claude", None, "old-key-0000")
+    assert client.post("/settings", data={"provider": "claude", "model": "", "api_key": "new-key-1111"},
+                       follow_redirects=False).status_code == 303
+    old, new = user_keys.list_keys(db, user_id)
+    assert user_keys.broken_key_ids(db, app.state.cipher, user_id) == {old.id}
+    ai = app.state.grading.describe(user_id)
+    assert not ai["key_error"] and not ai["shared"] and ai["primary"].api_key == "new-key-1111"
+    page = client.get("/settings").text
+    assert page.count("無法解密，請刪除後重新輸入") == 1 and f"/settings/keys/{old.id}/delete" in page
+    client.post(f"/settings/keys/{old.id}/delete")
+    assert [k.id for k in user_keys.list_keys(db, user_id)] == [new.id]
+    assert "無法解密" not in client.get("/settings").text
 
 
 def test_own_key_is_used_for_grading(client, app, user_id, made):

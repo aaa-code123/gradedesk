@@ -1275,3 +1275,4 @@ button.ready .i { color: currentColor; }
   .sub-nav .button small { display: none; }
   .sub-nav .button { justify-content: center; }
 }
+.key-table .small-button { white-space: nowrap; }

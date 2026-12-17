@@ -43,7 +43,7 @@
   <h2>{{ icon("key") }}AI 金鑰</h2>
   {% if ai.key_error %}<p class="alert alert-error">{{ icon("alert") }}<span>{{ ai.key_error }}</span></p>{% endif %}
   <h3>目前使用</h3>
-  {% if keys and not ai.key_error %}
+  {% if keys %}
   <p>你自己的金鑰：排第一的是<strong>預設</strong>，後面的是<strong>備用</strong>（前一把額度用完或出錯時自動改用下一把）。作業頁也可以指定某份作業用哪一把、哪個模型。</p>
   <div class="table-scroll"><table class="key-table">
     <thead><tr><th>順序</th><th>服務</th><th>模型</th><th>金鑰</th><th></th></tr></thead>
@@ -60,7 +60,7 @@
           <button type="submit" class="secondary small-button">{{ icon("check") }}換模型</button>
         </form>
       </td>
-      <td><code>{{ key.key_hint }}</code></td>
+      <td><code>{{ key.key_hint }}</code>{% if key.id in broken %}<br><span class="badge badge-warn">無法解密，請刪除後重新輸入</span>{% endif %}</td>
       <td><div class="key-actions">
         {% if not loop.first %}<form action="/settings/keys/{{ key.id }}/default" method="post"><button type="submit" class="secondary small-button">{{ icon("arrow-up") }}設為預設</button></form>{% endif %}
         <form action="/settings/keys/{{ key.id }}/delete" method="post"><button type="submit" class="secondary small-button">{{ icon("trash") }}刪除</button></form>

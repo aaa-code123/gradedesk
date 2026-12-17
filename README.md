@@ -154,7 +154,7 @@ Render 免費方案 15 分鐘沒人用會休眠（下次開要等約 1 分鐘）
    sudo docker rm -f gradedesk && sudo docker run -d --name gradedesk --restart unless-stopped --network web -v gradedesk-data:/data --env-file /etc/gradedesk/env gradedesk
    ```
 
-`SECRET_KEY` 只存在主機的 `/etc/gradedesk/env`（加密使用者存的 AI 金鑰），不要刪，換掉的話已存的金鑰就解不開。使用者忘記密碼時：`sudo docker exec -it gradedesk python -m app.reset_password 帳號`。要限制註冊時在這個檔加一行 `SIGNUP_CODE=邀請碼`，再用第 5 步的第二行重新啟動。
+`SECRET_KEY` 只存在主機的 `/etc/gradedesk/env`（加密使用者存的 AI 金鑰），不要刪，換掉的話已存的金鑰就解不開。使用者忘記密碼時：`sudo docker exec -it gradedesk python -m app.reset_password 帳號`。把資料庫搬到另一台主機（`SECRET_KEY` 不同）時，使用者原本存的 AI 金鑰解不開：設定頁會在那把旁邊標「無法解密，請刪除後重新輸入」，評分時跳過它、改用其他能用的金鑰。要限制註冊時在這個檔加一行 `SIGNUP_CODE=邀請碼`，再用第 5 步的第二行重新啟動。
 
 ## AI 設定
 

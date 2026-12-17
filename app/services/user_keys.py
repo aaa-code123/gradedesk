@@ -76,6 +76,17 @@ def list_keys(db: Database, user_id: int) -> list[UserKey]:
     return [UserKey(**dict(row)) for row in rows]
 
 
+def broken_key_ids(db: Database, cipher: Fernet, user_id: int) -> set[int]:
+    """解不開的金鑰（主金鑰換過，例如資料搬到別台主機），設定頁標出來請使用者刪除後重新輸入。"""
+    broken = set()
+    for key in list_keys(db, user_id):
+        try:
+            get_secret(db, cipher, user_id, key.id)
+        except KeyUnavailable:
+            broken.add(key.id)
+    return broken
+
+
 def get_key(db: Database, user_id: int, key_id: int) -> UserKey | None:
     return next((key for key in list_keys(db, user_id) if key.id == key_id), None)
 

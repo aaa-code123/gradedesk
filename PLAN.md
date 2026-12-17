@@ -334,6 +334,7 @@
 | 4.35 試用模式＋部署檔案（完成，2026-12-18） | 為 Render 試用站準備：`TRIAL_MODE=1` 時每頁上方提示只放虛構資料、AI 預設示範模式，註冊後自動載入教學範例，上傳上限預設 50MB（`MAX_UPLOAD_MB` 可改）；`SECRET_KEY` 不是 Fernet 格式時自動用 SHA-256 導出加密金鑰。新增 `requirements.txt`、`requirements-dev.txt`、`Dockerfile`（python:3.12-slim、中文字型、非 root、資料在 /data、可選 LibreOffice）、`.dockerignore`（只放 app/）、`render.yaml`、`啟動.bat`。本機 Docker 實測：註冊、載入範例、評分、匯出 Excel、批改檔 PDF 中文都正常。公開前掃描要推上 GitHub 的 141 個檔案（含 zip 內容）：沒有金鑰、真實學號姓名、個人路徑。新增 test_trial |
 | 4.36 AWS 展示站上線（完成，2026-12-18） | 使用者註冊 AWS 一般帳號 Free plan（US$100 抵用金、6 個月，不會扣款；只能用雪梨區域），設每月 US$10 預算提醒。Lightsail 雪梨 Ubuntu 24.04、1 GB（約 US$7／月）、靜態 IP、防火牆開 443；啟動指令碼裝 Docker、git、2GB swap。主機上從 GitHub 建置映像，SECRET_KEY 隨機產生存在 /etc/gradedesk/env（權限 600），資料在 gradedesk-data volume；Caddy 用 52-65-229-90.sslip.io 自動申請 Let's Encrypt 憑證。外部實測：HTTP 轉 HTTPS、註冊（secure cookie）、自動載入範例、示範評分 6／6、匯出 Excel 都正常。README 加入兩個網址、AWS 步驟和更新方式。之後改當正式站：拿掉 TRIAL_MODE 和示範 AI，把本機的資料庫和上傳檔案搬上去 |
 | 4.37 修改密碼＋重設密碼（完成，2026-12-18） | AWS 要當正式站，使用者發現沒有改密碼的功能。設定頁新增「修改密碼」：要輸入目前的密碼，新密碼輸入兩次、規則和註冊相同；改好後登出其他裝置（保留目前這台）；目前的密碼打錯和登入失敗共用暫停計次。新增管理指令 `python -m app.reset_password 帳號`（Docker 用 docker exec），用 getpass 輸入不顯示、不留在指令紀錄，重設後登出所有裝置，不給帳號就列出帳號。網站沒有寄信，所以不做 email 重設連結。瀏覽器實測電腦和手機版。新增 3 個測試（共 418 個） |
+| 4.38 解不開的金鑰跳過並可刪除（完成，2026-12-18） | 資料搬上 AWS 後，從本機帶來的 Claude 金鑰因為 SECRET_KEY 不同解不開；使用者新增一把後仍報錯，設定頁也看不到刪除按鈕（只要有一把解不開就把整個金鑰表格藏起來）。改成：評分、紙本辨識等跳過解不開的金鑰，改用其他能用的，全部都不能用才報錯；設定頁一律列出金鑰，解不開的標「無法解密，請刪除後重新輸入」；金鑰表格按鈕文字不換行。瀏覽器實測電腦和手機版。新增 1 個測試（共 419 個） |
 | 5. 驗證 | 建立測試資料、人工批改、計算指標、修正問題 |（紙本手寫樣本由使用者準備）
 | 6. 部署與交付 | 部署、docx、pptx、影片、程式碼壓縮檔、口頭報告 |
 

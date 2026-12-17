@@ -83,12 +83,17 @@ def create_app(
             keys = [chosen] + [key for key in keys if key.id != chosen.id]
         elif model:
             chosen = keys[0]  # 依設定頁、但換模型：換預設金鑰的模型
-        try:
-            return [provider_factory(key.provider, (model or key.model) if key is chosen else key.model,
-                                     user_keys.get_secret(database, cipher, user_id, key.id))
-                    for key in keys]
-        except (user_keys.KeyUnavailable, ValueError) as error:
-            raise PermanentError(f"你的金鑰無法使用：{error}，請到設定頁重新輸入") from error
+        # 解不開（例如搬到別台主機、SECRET_KEY 換過）或設定錯誤的金鑰跳過，用其他能用的；全部都不能用才報錯
+        providers, first_error = [], None
+        for key in keys:
+            try:
+                providers.append(provider_factory(key.provider, (model or key.model) if key is chosen else key.model,
+                                                  user_keys.get_secret(database, cipher, user_id, key.id)))
+            except (user_keys.KeyUnavailable, ValueError) as error:
+                first_error = first_error or error
+        if not providers:
+            raise PermanentError(f"你的金鑰無法使用：{first_error}，請到設定頁刪除後重新輸入")
+        return providers
 
     grading = GradingService(database, uploads_dir, providers or providers_from_env(), user_providers=user_providers)
 

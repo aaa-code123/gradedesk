@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}設定｜{{ brand.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">設定</p><h1>外觀與 AI 金鑰</h1>
+    <p class="muted">外觀設定存在這台瀏覽器；AI 金鑰存在你的帳號。</p></div>
+</div>
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+
+{% set ui = prefs(request) %}
+<section class="card" id="appearance">
+  <h2>{{ icon("palette") }}外觀</h2>
+  <form action="/settings/appearance" method="post" class="stack appearance" id="appearance-form" data-dark="{{ dark_themes | join(',') }}">
+    <fieldset class="field">
+      <legend>主題配色</legend>
+      <div class="themes">
+        {% for value, label in themes.items() %}
+        <label class="theme-option" data-theme-preview="{{ value }}">
+          <input type="radio" name="theme" value="{{ value }}"{% if ui.theme == value %} checked{% endif %}>
+          <span class="theme-sample" aria-hidden="true"><span class="ts-side"></span><span class="ts-main"><span class="ts-bar"></span><span class="ts-card"></span><span class="ts-btn"></span></span></span>
+          <span class="theme-name">{% if value in dark_themes %}{{ icon("moon") }}{% else %}{{ icon("sun") }}{% endif %}{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <fieldset class="field">
+      <legend>文字大小</legend>
+      <div class="segmented">
+        {% for value, label in font_sizes.items() %}
+        <label class="seg size-{{ value }}"><input type="radio" name="size" value="{{ value }}"{% if ui.size == value %} checked{% endif %}><span><b>字</b>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="actions">
+      <button type="submit" class="js-hide">{{ icon("check") }}套用</button>
+      <span class="muted small" id="appearance-status" role="status">選了就會立即套用。</span>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ icon("key") }}AI 金鑰</h2>
+  {% if ai.key_error %}<p class="alert alert-error">{{ icon("alert") }}<span>{{ ai.key_error }}</span></p>{% endif %}
+  <h3>目前使用</h3>
+  {% if keys and not ai.key_error %}
+  <p>你自己的金鑰：排第一的是<strong>預設</strong>，後面的是<strong>備用</strong>（前一把額度用完或出錯時自動改用下一把）。作業頁也可以指定某份作業用哪一把、哪個模型。</p>
+  <div class="table-scroll"><table class="key-table">
+    <thead><tr><th>順序</th><th>服務</th><th>模型</th><th>金鑰</th><th></th></tr></thead>
+    <tbody>
+    {% for key in keys %}
+    <tr>
+      <td>{% if loop.first %}<span class="badge badge-ok">預設</span>{% else %}<span class="badge">備用 {{ loop.index0 }}</span>{% endif %}</td>
+      <td>{{ specs[key.provider].label if key.provider in specs else key.provider }}{% if specs[key.provider] and specs[key.provider].free_tier %}<span class="muted small">・有免費方案</span>{% endif %}</td>
+      <td>
+        <form action="/settings/model" method="post" class="inline-form" autocomplete="off">
+          <input type="hidden" name="key_id" value="{{ key.id }}">
+          <label class="visually-hidden" for="model_{{ key.id }}">模型</label>
+          <input id="model_{{ key.id }}" name="model" value="{{ key.model or '' }}" list="models_{{ key.provider }}" placeholder="{{ specs[key.provider].default_model or '' }}">
+          <button type="submit" class="secondary small-button">{{ icon("check") }}換模型</button>
+        </form>
+      </td>
+      <td><code>{{ key.key_hint }}</code></td>
+      <td><div class="key-actions">
+        {% if not loop.first %}<form action="/settings/keys/{{ key.id }}/default" method="post"><button type="submit" class="secondary small-button">{{ icon("arrow-up") }}設為預設</button></form>{% endif %}
+        <form action="/settings/keys/{{ key.id }}/delete" method="post"><button type="submit" class="secondary small-button">{{ icon("trash") }}刪除</button></form>
+      </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% for provider, choices in model_choices.items() %}<datalist id="models_{{ provider }}">{% for value, label in choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</datalist>{% endfor %}
+  {% for provider, choices in model_choices.items() %}{% if keys | selectattr("provider", "equalto", provider) | list %}
+  <p class="muted small">{{ specs[provider].label }} 可選：{% for value, label in choices %}<code>{{ value }}</code>（{{ label.split("：", 1)[1] }}）{% if not loop.last %}、{% endif %}{% endfor %}</p>
+  {% endif %}{% endfor %}
+  <form action="/settings/delete" method="post">
+    <button type="submit" class="secondary">{{ icon("trash") }}刪除全部金鑰，改用系統共用金鑰</button>
+    <p class="muted small">{{ icon("shield") }}共用金鑰是免費方案，服務商可能拿資料改善模型，只能用在範例資料；真實學生作業請留著自己的付費金鑰。不刪金鑰也可以在作業頁讓範例作業改用共用金鑰。</p>
+  </form>
+  {% include "_quota.html" %}
+  {% else %}
+  <p>系統共用金鑰：{{ ai.primary.spec.label }}（{{ ai.primary.model }}{% if ai.primary.text_model %}；沒有圖片的作業用 {{ ai.primary.text_model }}{% endif %}）
+    {% if not ai.demo %}・本系統限制每人每天 {{ ai.limit }} 次，你今天用了 {{ ai.usage }} 次{% endif %}</p>
+  {% include "_quota.html" %}
+  {% if ai.demo %}
+  <p class="alert alert-warn">{{ icon("info") }}<span>系統沒有設定 AI 金鑰，目前是示範模式（分數是假的）。</span></p>
+  {% elif ai.free_tier %}
+  <p class="alert alert-warn">{{ icon("shield") }}<span>共用金鑰是免費方案，服務商可能用資料改善模型，只用於範例資料；真實學生作業請用自己的付費金鑰。</span></p>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ icon("shield") }}{% if keys %}再新增一把金鑰{% else %}使用自己的金鑰{% endif %}</h2>
+  <p class="muted">金鑰加密存放，只顯示末 4 碼；儲存前會先測試（不花額度）。</p>
+  <form action="/settings" method="post" class="stack" autocomplete="off">
+    <label for="provider">AI 服務</label>
+    <select id="provider" name="provider" required>
+      <option value="">請選擇</option>
+      {% for spec in providers %}
+      <option value="{{ spec.name }}" {% if form.provider == spec.name %}selected{% endif %}>
+        {{ spec.label }}{% if spec.default_model %}（預設 {{ spec.default_model }}）{% endif %}{% if spec.free_tier %}・有免費方案{% else %}・付費{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+    <label for="model">模型（可留空使用預設；OpenRouter 必填）</label>
+    <input id="model" name="model" value="{{ form.model or '' }}" placeholder="例如 claude-haiku-5-5">
+    <label for="api_key">金鑰</label>
+    <input id="api_key" name="api_key" type="password" required autocomplete="new-password">
+    <button type="submit">{{ icon("check") }}測試並儲存</button>
+  </form>
+  <p class="muted small">{{ icon("shield") }} 真實學生作業建議用付費方案（例如 Claude Haiku 5.5），付費 API 預設不拿資料訓練模型。</p>
+</section>
+{% endblock %}

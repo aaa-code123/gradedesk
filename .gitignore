@@ -1,0 +1,25 @@
+# 私密設定（AI 金鑰）
+.env
+
+# 執行期間的資料：資料庫與上傳的學生作業，絕不納入版本控制
+instance/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 編輯器
+.vscode/
+.idea/
+
+# 真實學生資料（TronClass 下載檔，含學號姓名）：絕不上傳、絕不部署
+*份/
+*_[0-9]*份/
+2026*/
+真實作業/
+# 評估執行的資料庫和報告、TronClass 手冊
+eval_data/
+TronclassManual_Student.pdf

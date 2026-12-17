@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}學生名單・{{ course }}｜{{ brand.name }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+<p class="back-row"><a class="back" href="/">{{ icon("arrow-left") }}回我的課程</a></p>
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("users") }}{{ course }}{% if term %}・{{ term }} 學期{% endif %}</p>
+    <h1>學生名單</h1>
+    <p class="muted">這門課新增作業時，名單留空就會自動帶入；紙本作業也用班級座號對照學生。</p>
+    {% call help() %}<ul class="tip-list">
+      <li>每行一位學生：「學號 姓名」，可加第三欄班級座號（例如 I2B14）。</li>
+      <li>可以直接從 Excel 複製貼上，Tab 或逗號分欄都可以。</li>
+      <li>儲存後整份名單會換成這裡的內容；已建立的作業不會刪除學生，成績和檔案都保留。</li>
+    </ul>{% endcall %}
+  </div>
+</div>
+
+<section class="card">
+  <form action="/courses/roster" method="post" class="stack">
+    <input type="hidden" name="name" value="{{ course }}"><input type="hidden" name="term" value="{{ term }}">
+    <label class="field"><span>名單 <span class="hint">目前 {{ students | length }} 位</span></span>
+      <textarea name="roster" rows="14" placeholder="410000001 王小明&#10;410000002 陳小華 I2B14">{{ roster }}</textarea></label>
+    {% include "_roster_import.html" %}
+    {% if assignment_count %}
+    <label class="choice"><input type="checkbox" name="apply" value="1" checked>{{ icon("layers") }}<span>同時補進這門課現有的 {{ assignment_count }} 份作業<small>加上名單裡新的學生，並更新班級座號</small></span></label>
+    {% endif %}
+    <div class="actions"><button type="submit">{{ icon("check") }}儲存名單</button></div>
+  </form>
+</section>
+{% endblock %}

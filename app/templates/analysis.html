@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}全班分析｜{{ assignment.title }}{% endblock %}
+{% macro num(v) %}{% if v is none %}—{% else %}{{ v | round(1) }}{% endif %}{% endmacro %}
+{% block content %}
+{% set nav_current = "analysis" %}{% include "_assignment_nav.html" %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("chart") }}{{ assignment.title }}</p>
+    <h1>全班分析</h1>
+    {% if a.scored %}<p class="muted">滿分 {{ a.max_score | round(2) }} 分・繳交 {{ a.submitted }}／{{ a.students }} 人・{{ a.scored }} 份有分數（已確認 {{ a.reviewed }}、AI 建議 {{ a.ai_only }}）</p>{% endif %}
+  </div>
+  {% if a.scored %}
+  <div class="actions">
+    <a class="button" href="/assignments/{{ assignment.id }}/review-slides.pptx">{{ icon("slides") }}下載檢討簡報</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if not a.scored %}
+<section class="card empty">
+  <div class="empty-art small-art">{% include "_illus_desk.html" %}</div>
+  <h2 class="center-title">還沒有分數</h2>
+  <p class="muted">AI 評分完成後，這裡會顯示分數分布、各項得分率和常見問題。</p>
+  <div class="actions center"><a class="button" href="/assignments/{{ assignment.id }}#grading">{{ icon("sparkles") }}到 AI 評分</a></div>
+</section>
+{% else %}
+<div class="kpis kpis-5">
+  <div class="kpi"><span class="kpi-icon hue-0">{{ icon("chart") }}</span><div><strong>{{ num(a.mean) }}</strong><span>平均</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-4">{{ icon("list") }}</span><div><strong>{{ num(a.median) }}</strong><span>中位數</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-1">{{ icon("arrow-up-right") }}</span><div><strong>{{ num(a.highest) }}</strong><span>最高</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-5">{{ icon("alert") }}</span><div><strong>{{ num(a.lowest) }}</strong><span>最低</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-3">{{ icon("layers") }}</span><div><strong>{{ num(a.stdev) }}</strong><span>標準差</span></div></div>
+</div>
+<p class="note-line">{{ icon("info") }}<span>檢討簡報只有統計數字、問題和整群評語，不含學號姓名，可以直接在課堂上放。</span></p>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ icon("chart") }}分數分布</h2>
+    <span class="muted small">橫軸是滿分的百分比，縱軸是人數</span>
+  </div>
+  <div class="histogram" role="img" aria-label="分數分布長條圖，數字見下方表格">
+    {% for b in a.histogram %}
+    <div class="column" title="{{ b.label }}%：{{ b.count }} 人">
+      <span class="value">{% if b.count %}{{ b.count }}{% endif %}</span>
+      {% set h = (b.count / peak * 100) | round(1) %}<svg class="bar" viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="{{ 100 - h }}" width="10" height="{{ h }}" rx="0"/></svg>
+      <span class="label">{{ b.label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <details class="panel"><summary>{{ icon("sheet") }}表格檢視</summary>
+    <div class="table-scroll"><table><thead><tr><th>分數區間（%）</th><th>人數</th></tr></thead>
+      <tbody>{% for b in a.histogram %}<tr><td>{{ b.label }}</td><td>{{ b.count }}</td></tr>{% endfor %}</tbody></table></div>
+  </details>
+</section>
+
+<div class="grid-2">
+{% if a.items %}
+<section class="card">
+  <h2>{{ icon("list") }}各評分項目得分率</h2>
+  <ul class="meter-list">
+    {% for item in a.items %}
+    {% set pct = (item.rate * 100) | round | int %}
+    <li title="{{ item.title }}：平均 {{ item.average | round(2) }}／{{ item.max_points | round(2) }} 分（{{ item.count }} 份）">
+      <div class="meter-head"><b>{{ item.title }}</b><span>{{ pct }}%<small>平均 {{ item.average | round(2) }}／{{ item.max_points | round(2) }}</small></span></div>
+      <svg class="meter{% if pct < 60 %} low{% endif %}" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" x="0" y="0" width="100" height="10" rx="5"/><rect class="hbar" x="0" y="0" width="{{ (item.rate * 100) | round(1) }}" height="10" rx="5"/></svg>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="legend-note"><span class="legend-swatch warm" aria-hidden="true"></span>得分率低於 60%</p>
+</section>
+{% endif %}
+
+{% if a.issues %}
+<section class="card">
+  <div class="card-head">
+    <h2>{{ icon("message") }}常見問題</h2>
+    <a class="links-inline" href="/assignments/{{ assignment.id }}/groups">{{ icon("layers") }}寫整群評語</a>
+  </div>
+  <ul class="meter-list">
+    {% for issue in a.issues %}
+    <li title="{{ issue.label }}：{{ issue.count }} 份（{{ (issue.share * 100) | round | int }}%）">
+      <div class="meter-head"><b>{{ issue.label }}</b><span>{{ issue.count }} 份<small>{{ (issue.share * 100) | round | int }}%</small></span></div>
+      <svg class="meter issue" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" x="0" y="0" width="100" height="10" rx="5"/><rect class="hbar" x="0" y="0" width="{{ (issue.share * 100) | round(1) }}" height="10" rx="5"/></svg>
+      {% if issue.note %}<p class="issue-note">{{ icon("message") }}<span>{{ issue.note }}</span></p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+</div>
+{% endif %}
+{% endblock %}

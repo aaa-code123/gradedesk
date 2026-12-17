@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}畫記批改｜{{ submission.account }}｜{{ assignment.title }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+<p class="back-row"><a class="back" href="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}#file-{{ file.id }}" data-leave>{{ icon("arrow-left") }}{{ submission.account }} {{ submission.name }}</a>
+  <span class="muted">{{ file.rel_path | basename }}{% if total > 1 %}・第 {{ page }}／{{ total }} 頁{% endif %}</span></p>
+{% if message %}<p class="alert alert-ok" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+
+<section class="card marker" id="marker">
+  <div class="toolbar" role="toolbar" aria-label="畫記工具">
+    <span class="tool-group" role="radiogroup" aria-label="工具">
+      <button type="button" class="tool" data-tool="pen" aria-pressed="true" title="筆">{{ icon("pen") }}<span class="label">筆</span></button>
+      <button type="button" class="tool" data-tool="highlight" title="螢光筆">{{ icon("highlighter") }}<span class="label">螢光筆</span></button>
+      <button type="button" class="tool" data-tool="text" title="文字：點一下要放文字的位置">{{ icon("type") }}<span class="label">文字</span></button>
+      <button type="button" class="tool" data-tool="check" title="打勾">{{ icon("check", "打勾") }}</button>
+      <button type="button" class="tool" data-tool="cross" title="打叉">{{ icon("x", "打叉") }}</button>
+      <button type="button" class="tool" data-tool="arrow" title="箭頭">{{ icon("arrow-up-right") }}<span class="label">箭頭</span></button>
+      <button type="button" class="tool" data-tool="rect" title="框">{{ icon("square") }}<span class="label">框</span></button>
+      <button type="button" class="tool" data-tool="eraser" title="橡皮擦：點或劃過要刪掉的畫記">{{ icon("eraser") }}<span class="label">橡皮擦</span></button>
+      <button type="button" class="tool" data-tool="hand" title="移動：手機上用來捲動頁面">{{ icon("hand") }}<span class="label">捲動</span></button>
+    </span>
+    <span class="tool-group" role="radiogroup" aria-label="顏色">
+      {% for value, label in colors.items() %}
+      <button type="button" class="color" data-color="{{ value }}" title="{{ label }}" aria-label="{{ label }}"{% if loop.first %} aria-pressed="true"{% endif %}><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="{{ value }}"/></svg></button>
+      {% endfor %}
+      <label class="color custom" title="自選顏色"><input type="color" value="#ff4081" aria-label="自選顏色"></label>
+    </span>
+    <span class="tool-group" role="radiogroup" aria-label="粗細">
+      <button type="button" class="size" data-size="1" title="細">細</button>
+      <button type="button" class="size" data-size="2" aria-pressed="true" title="中">中</button>
+      <button type="button" class="size" data-size="3" title="粗">粗</button>
+    </span>
+    <span class="tool-group">
+      <button type="button" data-action="undo" title="復原（Ctrl+Z）">{{ icon("undo") }}<span class="label">復原</span></button>
+      <button type="button" data-action="redo" title="重做（Ctrl+Y）">{{ icon("redo") }}<span class="label">重做</span></button>
+      <button type="button" data-action="rotate" title="順時針轉 90 度（畫記跟著轉）">{{ icon("rotate") }}<span class="label">旋轉</span></button>
+      <button type="button" data-action="clear" title="清除這一頁所有畫記">{{ icon("trash") }}<span class="label">清除</span></button>
+    </span>
+    <span class="tool-group zoom-group" aria-label="放大縮小">
+      <button type="button" data-action="zoom-out" title="縮小（Ctrl＋滾輪）" aria-label="縮小">−</button>
+      <span class="zoom-level" aria-live="polite">100%</span>
+      <button type="button" data-action="zoom-in" title="放大（Ctrl＋滾輪；手機兩指）" aria-label="放大">＋</button>
+      <button type="button" data-action="zoom-fit" title="回到符合寬度">符合寬度</button>
+    </span>
+  </div>
+  <div class="canvas-wrap">
+    <img id="mark-base" src="{{ image_url }}" alt="{{ file.rel_path | basename }} 第 {{ page }} 頁" hidden>
+    <canvas id="mark-canvas" aria-label="畫記區"></canvas>
+    <p class="muted" id="mark-loading">載入頁面中…</p>
+  </div>
+  <script type="application/json" id="mark-data">{{ data | tojson }}</script>
+  <form method="post" action="{{ base_url }}/{{ page }}" id="mark-form" class="actions mark-actions">
+    <input type="hidden" name="shapes" value="[]">
+    <input type="hidden" name="rotation" value="0">
+    <button type="submit" name="go" value="">{{ icon("check") }}儲存</button>
+    <button type="submit" name="go" value="back" class="secondary">儲存並回作業頁</button>
+    {% if total > 1 %}
+    {% if page > 1 %}<button type="submit" name="go" value="{{ page - 1 }}" class="secondary">儲存，上一頁</button>{% endif %}
+    {% if page < total %}<button type="submit" name="go" value="{{ page + 1 }}" class="secondary">儲存，下一頁</button>{% endif %}
+    {% endif %}
+    <span class="muted small" id="mark-status" role="status"></span>
+  </form>
+  {% if total > 1 %}
+  <p class="small page-links">跳到頁面：{% for n in range(1, total + 1) %}<a href="{{ base_url }}?page={{ n }}" data-leave{% if n == page %} aria-current="page"{% endif %}>{{ n }}{% if n in marked_pages %}{{ icon("pen", "已畫記") }}{% endif %}</a>{% endfor %}
+</p>
+  {% endif %}
+  {% call help("使用說明") %}<ul>
+    <li>畫記在下載批改檔時才畫到頁面上，原檔不會被改。</li>
+    <li>文字工具：點要放文字的位置再輸入。</li>
+    <li>手機上工具列只有一列，左右滑可以看到顏色、粗細、復原和放大；要捲動頁面時，先選「捲動」（手的圖示）。</li>
+    <li>放大：工具列的 ＋、Ctrl＋滾輪，手機用兩指；放大後用「捲動」工具拖曳移動。畫記會跟著頁面縮放，存的位置不變。</li>
+    <li>頁碼旁有筆的圖示表示那頁已畫記。</li>
+  </ul>{% endcall %}
+</section>
+<script src="{{ asset('js/marker.js') }}" defer></script>
+{% endblock %}

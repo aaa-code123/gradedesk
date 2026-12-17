@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}新增作業｜{{ brand.name }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+<section class="hero hero-sm">
+  <div class="hero-text">
+    <p class="eyebrow">新增作業</p>
+    <h1>要怎麼加入作業？</h1>
+    <p class="lead">從 TronClass 匯入，或不匯入直接建立；紙本作業可以用手機拍照上傳。</p>
+  </div>
+  <div class="hero-art">{% include "_illus_upload.html" %}</div>
+</section>
+<nav class="modes" aria-label="新增方式">
+  <a class="mode" href="/assignments/new?mode=zip"{% if mode == "zip" %} aria-current="page"{% endif %}><span class="mode-icon hue-0">{{ icon("package") }}</span><b>TronClass 打包下載</b><span>上傳「打包下載」的 zip 檔</span></a>
+  <a class="mode" href="/assignments/new?mode=folder"{% if mode == "folder" %} aria-current="page"{% endif %}><span class="mode-icon hue-1">{{ icon("folder") }}</span><b>上傳整個資料夾</b><span>已經解壓縮的打包下載資料夾</span></a>
+  <a class="mode" href="/assignments/new?mode=manual"{% if mode == "manual" %} aria-current="page"{% endif %}><span class="mode-icon hue-2">{{ icon("pen") }}</span><b>手動建立／紙本作業</b><span>填作業資訊和學生名單，之後再上傳檔案或手寫照片</span></a>
+</nav>
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+
+{% if mode == "zip" %}
+<section class="card">
+  <h2>{{ icon("package") }}上傳 TronClass 打包下載</h2>
+  <p class="muted">課程、學期、截止時間會自動讀出。</p>
+  {% call help("怎麼從 TronClass 下載") %}<p>在 TronClass 作業的「作業批改」頁籤勾選學生，按「匯出／打包下載」取得 zip 檔。</p>{% endcall %}
+  <form class="upload" action="/assignments/import" method="post" enctype="multipart/form-data">
+    <label class="dropzone">{{ icon("upload") }}<b>選擇 zip 檔</b><span class="muted small">或把檔案拖到這裡・最大 {{ max_upload_mb }} MB</span>
+      <input type="file" name="file" accept=".zip" required aria-label="選擇 zip 檔"></label>
+    <button type="submit">{{ icon("upload") }}上傳並匯入</button>
+  </form>
+</section>
+{% elif mode == "folder" %}
+<section class="card">
+  <h2>{{ icon("folder") }}上傳整個資料夾</h2>
+  <p class="muted">打包下載已經解壓縮時用這個。</p>
+  {% call help() %}<ul>
+    <li>選最外層的資料夾（裡面有作業資料 xlsx 和各個「學號_姓名」資料夾），合計最多 {{ max_upload_mb }} MB。</li>
+    <li>瀏覽器會先問你是否要上傳這個資料夾的檔案。</li>
+    <li>手機瀏覽器多半不能選資料夾，請改用 zip。</li>
+  </ul>{% endcall %}
+  <form class="upload" action="/assignments/import-folder" method="post" enctype="multipart/form-data" id="folder-form">
+    <label class="dropzone">{{ icon("folder") }}<b>選擇資料夾</b><span class="muted small">選最外層的打包下載資料夾</span>
+      <input type="file" name="files" webkitdirectory multiple required aria-label="選擇資料夾"></label>
+    <button type="submit">{{ icon("upload") }}上傳並匯入</button>
+  </form>
+</section>
+<script src="{{ asset('js/upload.js') }}" defer></script>
+{% else %}
+<section class="card">
+  <h2>{{ icon("pen") }}手動建立作業</h2>
+  <p class="muted">先建作業和名單，之後再上傳紙本照片或學生檔案。</p>
+  <form action="/assignments/create" method="post" class="stack">
+    <div class="form-grid">
+      <label class="field wide"><span>作業名稱</span><input name="title" required maxlength="100" value="{{ form.title or '' }}" placeholder="例如：Ex.1 SQL 查詢練習"></label>
+      <label class="field"><span>課程 <span class="hint">選既有課程或輸入新的</span></span>
+        <input name="course_name" list="course-list" maxlength="100" value="{{ form.course_name or '' }}" placeholder="例如：資料庫系統"></label>
+      <label class="field"><span>學期 <span class="hint">選填</span></span><input name="term" maxlength="20" value="{{ form.term or '' }}" placeholder="例如：115-1"></label>
+      <label class="field"><span>截止時間 <span class="hint">選填</span></span><input type="datetime-local" name="due_at" value="{{ form.due_at or '' }}"></label>
+      <label class="field wide"><span>學生名單 <span class="hint">每行「學號 姓名」，可加第三欄班級座號；可從 Excel 貼上，也可先留空</span></span>
+        <textarea name="roster" rows="7" placeholder="410000001 王小明&#10;410000002 陳小華 I2B14">{{ form.roster or '' }}</textarea></label>
+      <div class="wide">{% include "_roster_import.html" %}</div>
+      {% if course_roster_size %}<p class="alert alert-ok wide">{{ icon("users") }}<span>「{{ form.course_name }}」已有 {{ course_roster_size }} 位學生的課程名單，這裡留空會自動帶入。</span></p>{% endif %}
+    </div>
+    <fieldset class="field">
+      <legend>建立後</legend>
+      <label class="choice"><input type="radio" name="then" value="" checked>{{ icon("file") }}<span>到作業頁<small>之後自己上傳檔案</small></span></label>
+      <label class="choice"><input type="radio" name="then" value="paper">{{ icon("camera") }}<span>直接上傳紙本作業<small>照片或掃描檔</small></span></label>
+    </fieldset>
+    <button type="submit">{{ icon("check") }}建立作業</button>
+  </form>
+  <datalist id="course-list">{% for c in courses %}<option value="{{ c }}">{% endfor %}</datalist>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}處理紀錄｜{{ assignment.title }}{% endblock %}
+{% block content %}
+{% set nav_current = "log" %}{% include "_assignment_nav.html" %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("list") }}{{ assignment.title }}</p>
+    <h1>處理紀錄</h1>
+  </div>
+  <nav class="segmented" aria-label="篩選">
+    <a href="/assignments/{{ assignment.id }}/log"{% if not only_warnings %} aria-current="page"{% endif %}>{{ icon("list") }}顯示全部</a>
+    <a href="/assignments/{{ assignment.id }}/log?only_warnings=true"{% if only_warnings %} aria-current="page"{% endif %}>{{ icon("alert") }}只看需注意的項目</a>
+  </nav>
+</div>
+
+<section class="card">
+  {% if events %}
+  <h2>{{ icon("clock") }}{{ "需注意的項目" if only_warnings else "全部紀錄" }} <span class="badge">{{ events | length }} 筆</span></h2>
+  <div class="table-scroll"><table class="log-table">
+    <thead><tr><th>時間</th><th>步驟</th><th>學生</th><th>內容</th></tr></thead>
+    <tbody>
+      {% for e in events %}
+      <tr class="event-{{ e.level }}">
+        <td class="nowrap muted">{{ e.created_at[:19] | replace("T", " ") }}</td>
+        <td class="nowrap"><span class="level-dot" aria-hidden="true"></span>{{ e.step }}</td>
+        <td class="nowrap">{% if e.submission_id %}<a class="strong" href="/assignments/{{ assignment.id }}/submissions/{{ e.submission_id }}">{{ e.account }} {{ e.name }}</a>{% else %}—{% endif %}</td>
+        <td>{{ e.message }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="empty slim">
+    <span class="empty-icon">{{ icon("inbox") }}</span>
+    <p><b>{{ "沒有需要注意的項目。" if only_warnings else "沒有紀錄。" }}</b></p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

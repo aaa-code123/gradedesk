@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}錯誤 {{ status_code }}｜{{ brand.name }}{% endblock %}
+{% block content %}
+<section class="card empty error-page">
+  <div class="empty-art small-art">{% include "_illus_desk.html" %}</div>
+  <p class="error-code">{{ status_code }}</p>
+  {% set heading = "找不到這個頁面" if status_code == 404 else "出了點問題" %}
+  <h1 class="center-title">{{ heading }}</h1>
+  {% if message and message != heading %}<p class="muted">{{ message }}</p>{% endif %}
+  <div class="actions center">
+    <a class="button" href="/">{{ icon("home") }}回首頁</a>
+  </div>
+</section>
+{% endblock %}

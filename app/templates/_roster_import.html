@@ -1,0 +1,5 @@
+{# 名單框下方的「從 Excel 匯入」：要放在有 textarea[name=roster] 的 form 裡。沒有 JavaScript 時不顯示，還是可以貼上。 #}
+<div class="roster-import" data-roster-import hidden>
+  <label class="button secondary small-button">{{ icon("sheet") }}從 Excel 匯入<input type="file" accept=".xlsx,.csv" class="visually-hidden"></label>
+  <span class="muted small" role="status">.xlsx 或 .csv，讀到的名單會先填進上面，檢查後再儲存</span>
+</div>

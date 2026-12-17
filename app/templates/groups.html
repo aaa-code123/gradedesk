@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}錯誤分群｜{{ assignment.title }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+{% set nav_current = "groups" %}{% include "_assignment_nav.html" %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("layers") }}{{ assignment.title }}</p>
+    <h1>錯誤分群</h1>
+    <p class="muted">依 AI 標出的問題把作業分組，寫一次評語就能套用整群。</p>
+    {% call help() %}<ul>
+      <li>整群評語只會帶入還沒確認的作業；已確認的不會被改動。</li>
+      <li>一份作業有好幾個問題時，會出現在好幾群。</li>
+      <li>只差在空白、標點、全形半形的問題算同一群。</li>
+      <li>整群接受 AI 建議前，建議先點開幾份看過。</li>
+    </ul>{% endcall %}
+  </div>
+</div>
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+
+{% if not groups and not no_issues %}
+<section class="card empty">
+  <div class="empty-art small-art">{% include "_illus_desk.html" %}</div>
+  <h2 class="center-title">還沒有完成的 AI 評分</h2>
+  <p class="muted">設定評分標準並完成 AI 評分後，這裡會依問題自動分群。</p>
+  <div class="actions center"><a class="button" href="/assignments/{{ assignment.id }}#grading">{{ icon("sparkles") }}到 AI 評分</a></div>
+</section>
+{% else %}
+{% set pending_total = groups | sum(attribute="pending") %}
+<div class="kpis">
+  <div class="kpi"><span class="kpi-icon hue-3">{{ icon("layers") }}</span><div><strong>{{ groups | length }}</strong><span>問題群組</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-0">{{ icon("clipboard") }}</span><div><strong>{{ pending_total }}</strong><span>群組裡待確認</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-2">{{ icon("scan") }}</span><div><strong>{{ inconsistencies | length }}</strong><span>扣分不一致</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-1">{{ icon("check-circle") }}</span><div><strong>{{ no_issues | length }}</strong><span>沒有標出問題</span></div></div>
+</div>
+
+{% if groups %}
+<nav class="chip-nav" aria-label="跳到群組">
+  {% for g in groups %}<a href="#g-{{ g.key }}" class="chip">{{ g.label }}<b>{{ g.members | length }}</b></a>{% endfor %}
+</nav>
+{% endif %}
+
+<section class="card">
+  <h2>{{ icon("scan") }}評分一致性檢查</h2>
+  <p class="muted">問題相同、扣分卻差很多的作業。系統不會自動改分，請點開比較。</p>
+  {% call help() %}<p>問題標籤組合完全相同的作業，同一個評分項目的扣分差距達到配分的 {{ spread_percent }}% 就列出來。已確認的用助教分數，其餘用 AI 建議。</p>{% endcall %}
+  {% for f in inconsistencies %}
+  <div class="issue-box">
+    <p class="issue-head">{{ icon("alert") }}<strong>{% if f.labels %}{{ f.labels | join("、") }}{% else %}都沒標出問題{% endif %}</strong>
+      <span>「{{ f.item_title }}」配分 {{ f.item_max | round(2) }}，扣 {{ f.lowest | round(2) }}～{{ f.highest | round(2) }} 分</span></p>
+    <ul class="member-chips">
+      {% for m in f.members %}
+      <li><a href="/assignments/{{ assignment.id }}/submissions/{{ m.id }}">{{ m.account }} {{ m.name }}</a>
+        <span>扣 {{ m.deduction | round(2) }}</span>{% if m.confirmed %}<span class="badge badge-ok">已確認</span>{% else %}<span class="badge">AI 建議</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p class="alert alert-ok">{{ icon("check-circle") }}<span>沒有發現同樣問題卻扣分差很多的情況。</span></p>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% for g in groups %}
+<section class="card group-card" id="g-{{ g.key }}">
+  <div class="card-head">
+    <h2>{{ icon("message") }}{{ g.label }}</h2>
+    <span class="actions"><span class="badge">{{ g.members | length }} 份</span>{% if g.pending %}<span class="badge badge-accent">待確認 {{ g.pending }}</span>{% else %}<span class="badge badge-ok">都確認了</span>{% endif %}</span>
+  </div>
+  {% if g.pending %}
+  <div class="table-scroll"><table>
+    <thead><tr><th>學號</th><th>姓名</th><th>AI 建議</th><th>信心</th><th>確認</th></tr></thead>
+    <tbody>
+      {% for m in g.members %}
+      <tr>
+        <td><a class="strong" href="/assignments/{{ assignment.id }}/submissions/{{ m.id }}">{{ m.account }}</a></td>
+        <td>{{ m.name }}</td>
+        <td><b>{{ m.total_score | round(2) }}</b><span class="muted">／{{ m.max_score | round(2) }}</span></td>
+        <td><span class="confidence-{{ m.confidence }}">{{ confidence_labels[m.confidence] }}</span></td>
+        <td>{% if m.review_status %}<span class="badge review-{{ m.review_status }}">{{ review_labels[m.review_status] }}</span> {{ m.review_total | round(2) }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <details class="member-fold"><summary>{{ icon("users") }}看這 {{ g.members | length }} 份</summary>
+  <div class="table-scroll"><table>
+    <thead><tr><th>學號</th><th>姓名</th><th>AI 建議</th><th>信心</th><th>確認</th></tr></thead>
+    <tbody>
+      {% for m in g.members %}
+      <tr>
+        <td><a class="strong" href="/assignments/{{ assignment.id }}/submissions/{{ m.id }}">{{ m.account }}</a></td>
+        <td>{{ m.name }}</td>
+        <td><b>{{ m.total_score | round(2) }}</b><span class="muted">／{{ m.max_score | round(2) }}</span></td>
+        <td><span class="confidence-{{ m.confidence }}">{{ confidence_labels[m.confidence] }}</span></td>
+        <td>{% if m.review_status %}<span class="badge review-{{ m.review_status }}">{{ review_labels[m.review_status] }}</span> {{ m.review_total | round(2) }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  </details>
+  {% endif %}
+  {% if g.note %}<p class="group-note">{{ icon("message") }}<span>{{ g.note }}</span></p>{% endif %}
+  <div class="group-bar">
+    {% if g.pending %}
+    <form action="/assignments/{{ assignment.id }}/groups/accept" method="post">
+      <input type="hidden" name="key" value="{{ g.key }}">
+      <button type="submit">{{ icon("check") }}整群接受 AI 建議（{{ g.pending }} 份）</button>
+    </form>
+    {% endif %}
+    <details class="note-edit">
+      <summary>{{ icon("pen") }}{% if g.note %}修改整群評語{% else %}寫整群評語{% endif %}</summary>
+      <form action="/assignments/{{ assignment.id }}/groups/note" method="post" class="stack">
+        <input type="hidden" name="key" value="{{ g.key }}">
+        <label class="field" for="note-{{ loop.index }}"><span>整群評語<span class="hint">最多 {{ max_note }} 字；清空後儲存即刪除</span></span></label>
+        <textarea id="note-{{ loop.index }}" name="note" rows="3" maxlength="{{ max_note }}"
+                  placeholder="例如：網頁要在 head 裡加上 title，瀏覽器分頁才會顯示名稱。">{{ g.note }}</textarea>
+        <button type="submit" class="secondary">{{ icon("message") }}儲存整群評語</button>
+      </form>
+    </details>
+  </div>
+</section>
+{% endfor %}
+
+{% if no_issues %}
+<section class="card">
+  <h2>{{ icon("check-circle") }}AI 沒有標出問題 <span class="badge">{{ no_issues | length }} 份</span></h2>
+  <ul class="member-chips">
+    {% for m in no_issues %}<li><a href="/assignments/{{ assignment.id }}/submissions/{{ m.id }}">{{ m.account }} {{ m.name }}</a>{% if m.review_status %}<span class="badge review-{{ m.review_status }}">{{ review_labels[m.review_status] }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

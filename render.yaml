@@ -1,0 +1,23 @@
+# Render 一鍵部署：公開試用站（只放虛構資料）
+# 免費方案：閒置 15 分鐘會休眠；硬碟不保留，重新部署或重啟後資料會清空（試用站不需要保留）
+services:
+  - type: web
+    name: gradedesk-trial
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      # 試用站：每頁提醒只放虛構資料、註冊後自動載入教學範例、上傳上限 50 MB
+      - key: TRIAL_MODE
+        value: "1"
+      # 不放共用金鑰：AI 評分是示範模式（不呼叫 AI、不花錢）；使用者可以在設定頁填自己的金鑰
+      - key: AI_PROVIDER
+        value: fake
+      # Render 一律走 HTTPS
+      - key: COOKIE_SECURE
+        value: "1"
+      # 加密使用者金鑰的主金鑰，由 Render 自動產生
+      - key: SECRET_KEY
+        generateValue: true

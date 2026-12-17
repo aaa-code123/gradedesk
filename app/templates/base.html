@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+{% set ui = prefs(request) %}
+<html lang="zh-Hant" data-theme="{{ ui.theme }}" data-size="{{ ui.size }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="{{ 'dark' if ui.theme in dark_themes else 'light' }}">
+  <title>{% block title %}{{ brand.name }} {{ brand.english }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ asset('css/style.css') }}">
+  <script src="{{ asset('js/ui.js') }}" defer></script>
+</head>
+<body class="{{ 'with-sidebar' if request.state.user else 'plain' }}">
+  <a class="skip-link" href="#main">跳到主要內容</a>
+  {% if request.state.user %}
+  {% set current = request.path_params.get("assignment_id") %}
+  {% set path = request.url.path %}
+  <input type="checkbox" id="nav-toggle" class="nav-toggle visually-hidden" aria-label="開關選單">
+  <header class="mobilebar">
+    <a class="brand" href="/">{% include "_logo.html" %}<span>{{ brand.name }}</span></a>
+    <label for="nav-toggle" class="menu-button">{{ icon("menu") }}<span>選單</span></label>
+  </header>
+  <label for="nav-toggle" class="nav-scrim" aria-hidden="true"></label>
+  <aside class="sidebar" aria-label="主選單">
+    <a class="brand" href="/">{% include "_logo.html" %}<span>{{ brand.name }}<small>{{ brand.english }}</small></span></a>
+    <a class="button new-assignment" href="/assignments/new">{{ icon("plus") }}新增作業</a>
+    <nav class="nav">
+      <a class="nav-link{% if path == '/' %} active{% endif %}" href="/"{% if path == '/' %} aria-current="page"{% endif %}>{{ icon("home") }}<span>我的課程</span></a>
+      {% for g in sidebar(request) %}
+      <div class="nav-course">
+        <p class="nav-course-title" title="{{ g.course }}{% if g.term %} {{ g.term }}{% endif %}"><i class="course-dot hue-{{ loop.index0 % 6 }}"></i><span class="name">{{ g.course }}</span>{% if g.term %}<span class="term">{{ g.term }}</span>{% endif %}</p>
+        <ul>
+          {% for a in g.assignments %}
+          <li><a class="nav-link sub{% if current == a.id %} active{% endif %}" href="/assignments/{{ a.id }}"{% if current == a.id %} aria-current="page"{% endif %}>{{ icon("file") }}<span>{{ a.title }}</span></a></li>
+          {% else %}
+          <li><a class="nav-link sub nav-empty" href="/assignments/new?mode=manual&amp;course={{ g.course | urlencode }}&amp;term={{ g.term | urlencode }}">{{ icon("plus") }}<span>還沒有作業，新增一份</span></a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+      <a class="nav-link add-course" href="/#new-course">{{ icon("book") }}<span>新增課程</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <a class="nav-link{% if path.startswith('/students') %} active{% endif %}" href="/students">{{ icon("users") }}<span>學生紀錄</span></a>
+      <a class="nav-link{% if path == '/settings' %} active{% endif %}" href="/settings">{{ icon("settings") }}<span>設定</span></a>
+      <div class="user">
+        <span class="avatar" aria-hidden="true">{{ request.state.user.username[:1] | upper }}</span>
+        <span class="who" title="目前登入的帳號">{{ request.state.user.username }}</span>
+        <form action="/logout" method="post"><button type="submit" class="icon-button" title="登出">{{ icon("logout") }}<span class="visually-hidden">登出</span></button></form>
+      </div>
+    </div>
+  </aside>
+  {% else %}
+  <header class="topbar">
+    <a class="brand" href="/">{% include "_logo.html" %}<span>{{ brand.name }}<small>{{ brand.english }}</small></span></a>
+  </header>
+  {% endif %}
+  <main class="container" id="main">
+    {% if trial %}<p class="alert alert-warn trial-banner">{{ icon("shield") }}<span><b>試用站</b>：請只放虛構資料，不要上傳真實學生作業；資料可能隨時被清除。AI 評分預設是示範模式（分數是假的），可以在設定頁填自己的金鑰試用。</span></p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

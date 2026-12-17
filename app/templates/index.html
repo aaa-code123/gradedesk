@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}我的課程｜{{ brand.name }}{% endblock %}
+{% block content %}
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+{% macro new_course_panel(open=false) %}
+<details class="panel new-course" id="new-course"{% if open or error %} open{% endif %}>
+  <summary>{{ icon("book") }}新增課程</summary>
+  <form action="/courses" method="post" class="stack">
+    <div class="inline-form">
+      <label class="field"><span>課程名稱</span><input name="name" required maxlength="100" placeholder="例如：資料庫系統"></label>
+      <label class="field narrow-field"><span>學期<span class="hint">選填</span></span><input name="term" maxlength="20" placeholder="例如：115-1"></label>
+    </div>
+    <label class="field"><span>學生名單 <span class="hint">選填；每行「學號 姓名」，可加第三欄班級座號，可從 Excel 貼上</span></span>
+      <textarea name="roster" rows="5" placeholder="410000001 王小明&#10;410000002 陳小華 I2B14"></textarea></label>
+    {% include "_roster_import.html" %}
+    <p class="muted small">之後在這門課新增作業時，名單留空就會自動帶入。</p>
+    <div class="actions"><button type="submit">{{ icon("plus") }}建立課程</button></div>
+  </form>
+</details>
+{% endmacro %}
+
+{% if groups %}
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-text">
+    <p class="eyebrow">{{ brand.name }} {{ brand.english }}</p>
+    <h1 id="hero-title">{{ greeting() }}，{{ request.state.user.username }}</h1>
+    <p class="lead">
+      {% if totals.to_review %}有 <strong>{{ totals.to_review }}</strong> 份作業 AI 已經評完，等你確認。
+      {% elif totals.paper %}有 <strong>{{ totals.paper }}</strong> 頁紙本作業辨識好了，等你確認學生和文字。
+      {% elif totals.grading %}AI 正在評分 <strong>{{ totals.grading }}</strong> 份作業，完成後會出現在這裡。
+      {% else %}目前沒有等待確認的作業，可以新增作業或設定評分標準。{% endif %}
+    </p>
+    <div class="actions">
+      <a class="button" href="/assignments/new">{{ icon("plus") }}新增作業</a>
+      <a class="button secondary" href="#new-course">{{ icon("book") }}新增課程</a>
+      <a class="button secondary" href="/students">{{ icon("users") }}學生紀錄</a>
+    </div>
+  </div>
+  <div class="hero-art">{% include "_illus_desk.html" %}</div>
+</section>
+
+<div class="kpis">
+  <div class="kpi"><span class="kpi-icon hue-0">{{ icon("book") }}</span><div><strong>{{ totals.courses }}</strong><span>課程</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-1">{{ icon("file") }}</span><div><strong>{{ totals.assignments }}</strong><span>作業</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-2">{{ icon("clipboard") }}</span><div><strong>{{ totals.to_review }}</strong><span>等你確認</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-3">{{ icon("check-circle") }}</span><div><strong>{{ totals.reviewed }}</strong><span>已確認</span></div></div>
+</div>
+
+{{ new_course_panel() }}
+
+{% for g in groups %}
+{% set hue = loop.index0 % 6 %}
+{% set is_course = g.course != "未分類" %}
+<section class="course" aria-labelledby="course-{{ loop.index }}">
+  <div class="course-head">
+    <span class="course-avatar hue-{{ hue }}" aria-hidden="true">{{ g.course[:1] }}</span>
+    <div class="course-title">
+      <h2 id="course-{{ loop.index }}">{{ g.course }}</h2>
+      <p class="muted small">{% if g.term %}{{ g.term }} 學期・{% endif %}{% if g.assignments %}{{ g.assignments | length }} 份作業{% else %}還沒有作業{% endif %}</p>
+    </div>
+    {% if is_course %}
+    <details class="course-menu">
+      <summary title="管理課程">{{ icon("settings") }}<span>管理</span></summary>
+      <div class="menu-pop">
+        {% set roster_n = roster_counts.get((g.course, g.term), 0) %}
+        <a class="button secondary small-button menu-link" href="/courses/roster?name={{ g.course | urlencode }}&amp;term={{ g.term | urlencode }}">{{ icon("users") }}學生名單{% if roster_n %}（{{ roster_n }} 位）{% else %}（還沒設定）{% endif %}</a>
+        <form action="/courses/rename" method="post" class="stack">
+          <input type="hidden" name="old_name" value="{{ g.course }}"><input type="hidden" name="old_term" value="{{ g.term }}">
+          <label class="field"><span>課程名稱</span><input name="name" required maxlength="100" value="{{ g.course }}"></label>
+          <label class="field"><span>學期</span><input name="term" maxlength="20" value="{{ g.term }}"></label>
+          <button type="submit">{{ icon("check") }}儲存</button>
+          {% if g.assignments %}<p class="muted small">底下的 {{ g.assignments | length }} 份作業會一起移過去。</p>{% endif %}
+        </form>
+        {% if not g.assignments %}
+        <form action="/courses/delete" method="post" class="menu-delete">
+          <input type="hidden" name="name" value="{{ g.course }}"><input type="hidden" name="term" value="{{ g.term }}">
+          <button type="submit" class="danger">{{ icon("trash") }}刪除這門課</button>
+        </form>
+        {% else %}
+        <form action="/courses/delete" method="post" class="menu-delete stack">
+          <input type="hidden" name="name" value="{{ g.course }}"><input type="hidden" name="term" value="{{ g.term }}">
+          <input type="hidden" name="with_assignments" value="1">
+          <label class="check small"><input type="checkbox" required><span>連同 {{ g.assignments | length }} 份作業和學生檔案一起刪除，無法復原</span></label>
+          <button type="submit" class="danger">{{ icon("trash") }}刪除課程和作業</button>
+        </form>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  <div class="cards">
+    {% for a in g.assignments %}
+    {% set total = a.student_count or 0 %}
+    {% set reviewed = a.reviewed_count or 0 %}
+    {% set pct = ((reviewed / total * 100) | round | int) if total else 0 %}
+    <a class="assignment-card" href="/assignments/{{ a.id }}">
+      <div class="card-top">
+        <span class="file-icon hue-{{ hue }}">{{ icon("file") }}</span>
+        <div class="card-title">
+          <h3>{{ a.title }}</h3>
+          <p class="meta">{% if a.due_at %}{{ icon("calendar") }}截止 {{ a.due_at[:16] }}{% else %}{{ icon("clock") }}{{ a.created_at[:10] }} 建立{% endif %}</p>
+        </div>
+        <span class="go">{{ icon("chevron-right") }}</span>
+      </div>
+      <div class="progress-row">
+        <svg class="progress" viewBox="0 0 100 8" preserveAspectRatio="none" role="img"
+             aria-label="{{ total }} 位學生，已確認 {{ reviewed }} 位，AI 評完待確認 {{ a.to_review_count or 0 }} 位">
+          <rect class="track" x="0" y="0" width="100" height="8" rx="4"/>
+          {% if total %}
+          {% set rw = (reviewed / total * 100) | round(1) %}
+          {% set gw = ((a.to_review_count or 0) / total * 100) | round(1) %}
+          {% if gw %}<rect class="graded" x="0" y="0" width="{{ rw + gw }}" height="8" rx="4"/>{% endif %}
+          {% if rw %}<rect class="reviewed" x="0" y="0" width="{{ rw }}" height="8" rx="4"/>{% endif %}
+          {% endif %}
+        </svg>
+        <span class="pct">確認 {{ pct }}%</span>
+      </div>
+      <dl class="card-stats">
+        <div><dt>學生</dt><dd>{{ total }}</dd></div>
+        <div><dt>已繳</dt><dd>{{ a.submitted_count or 0 }}</dd></div>
+        <div><dt>AI 已評</dt><dd>{{ a.graded_count or 0 }}</dd></div>
+        <div><dt>已確認</dt><dd>{{ reviewed }}</dd></div>
+      </dl>
+      {% if a.to_review_count or a.grading_count or a.warning_count or a.paper_pending or (total and reviewed == total) %}
+      <div class="card-badges">
+        {% if a.paper_pending %}<span class="badge badge-accent">紙本待確認 {{ a.paper_pending }} 頁</span>{% endif %}
+        {% if a.to_review_count %}<span class="badge badge-accent">待確認 {{ a.to_review_count }}</span>{% endif %}
+        {% if a.grading_count %}<span class="badge grade-running">評分中 {{ a.grading_count }}</span>{% endif %}
+        {% if a.warning_count %}<span class="badge badge-warn">需注意 {{ a.warning_count }}</span>{% endif %}
+        {% if total and reviewed == total %}<span class="badge badge-ok">全部確認完成</span>{% endif %}
+      </div>
+      {% endif %}
+    </a>
+    {% endfor %}
+    <a class="assignment-card add-card{% if g.assignments %} slim{% endif %}" href="/assignments/new{% if is_course %}?mode=manual&amp;course={{ g.course | urlencode }}&amp;term={{ g.term | urlencode }}{% endif %}">{{ icon("plus") }}<span>{% if is_course %}在「{{ g.course }}」新增作業{% else %}新增作業{% endif %}</span></a>
+  </div>
+</section>
+{% endfor %}
+<p class="legend"><span><i class="reviewed"></i>助教已確認</span><span><i class="graded"></i>AI 評完、還沒確認</span></p>
+<form action="/samples/demo" method="post" class="sample-row">
+  <span class="sample-icon">{{ icon("sparkles") }}</span>
+  <span><b>想先看看每個功能怎麼用？</b><span class="muted">載入虛構學生的教學範例（3 份作業，各種狀況都有），不呼叫 AI、不影響其他作業，看完可以整門課刪除。</span></span>
+  <button type="submit" class="secondary">載入教學範例</button>
+</form>
+{% else %}
+<section class="card empty">
+  <div class="empty-art">{% include "_illus_desk.html" %}</div>
+  <h1>歡迎使用{{ brand.name }}</h1>
+  <p class="lead">AI 先評分、助教確認，再把成績、評語和批改檔帶回 TronClass。</p>
+  <ol class="steps">
+    <li><span class="step-icon hue-0">{{ icon("upload") }}</span><b>新增作業</b><span>匯入 TronClass 打包下載、上傳資料夾、手動建立或上傳紙本照片</span></li>
+    <li><span class="step-icon hue-1">{{ icon("clipboard") }}</span><b>設定評分標準</b><span>填評分項目，或讓 AI 依作業說明草擬</span></li>
+    <li><span class="step-icon hue-2">{{ icon("sparkles") }}</span><b>AI 評分、助教確認</b><span>逐份確認、錯誤分群、在附件上批改</span></li>
+    <li><span class="step-icon hue-3">{{ icon("download") }}</span><b>匯出</b><span>成績 Excel、批改檔、全班檢討簡報</span></li>
+  </ol>
+  <div class="actions center">
+    <a class="button" href="/assignments/new">{{ icon("plus") }}新增作業</a>
+    <a class="button secondary" href="#new-course">{{ icon("book") }}先新增課程</a>
+    <form action="/samples/demo" method="post"><button type="submit" class="secondary">{{ icon("sparkles") }}先看教學範例</button></form>
+  </div>
+</section>
+{{ new_course_panel() }}
+{% endif %}
+{% endblock %}

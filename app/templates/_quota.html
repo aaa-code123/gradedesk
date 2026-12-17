@@ -1,0 +1,15 @@
+{# 服務商回報的剩餘額度；ai 是 GradingService.describe() 的結果 #}
+{% if not ai.demo %}
+<div class="quota">
+  <p class="muted small">服務商回報的剩餘額度{% if ai.shared %}（系統共用金鑰）{% else %}（你自己的金鑰）{% endif %}：</p>
+  <ul class="muted small">
+    {% for q in ai.quotas %}
+    <li>{{ q.label }}（{{ q.model }}）：{{ q.text }}<span class="muted">・{{ q.updated_at[:16] | replace("T", " ") }} 呼叫時回報</span></li>
+    {% endfor %}
+    {% for p in ai.quota_silent %}
+    <li>{{ p.spec.label }}：API 不回報剩餘額度{% if not ai.shared %}，請到 <a href="{{ ai.console_urls[p.spec.name] }}" target="_blank" rel="noopener">服務商主控台</a> 查看{% endif %}</li>
+    {% endfor %}
+    {% if not ai.quotas and not ai.quota_silent %}<li>還沒有資料：呼叫過一次 AI 之後才會顯示</li>{% endif %}
+  </ul>
+</div>
+{% endif %}

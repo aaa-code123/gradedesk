@@ -1,0 +1,4 @@
+# 跑測試另外需要的套件
+-r requirements.txt
+pytest==9.2.0
+pytest-cov==7.1.0

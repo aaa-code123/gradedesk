@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}作業說明與評分標準｜{{ assignment.title }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+{% set nav_current = "rubric" %}{% include "_assignment_nav.html" %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("clipboard") }}{{ assignment.title }}</p>
+    <h1>作業說明與評分標準</h1>
+  </div>
+</div>
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+
+<div class="split">
+  <section class="card">
+    <h2>{{ icon("pen") }}評分設定</h2>
+    {% if assignment.rubric_text %}
+    <details class="panel">
+      <summary>{{ icon("info") }}TronClass 上設定的 Rubric（參考用）</summary>
+      <pre class="content">{{ assignment.rubric_text }}</pre>
+    </details>
+    {% endif %}
+    <form action="/assignments/{{ assignment.id }}/rubric" method="post" class="stack" id="rubric-form">
+      <label class="field" for="instructions"><span>作業說明<span class="hint">從 TronClass 作業頁貼上</span></span></label>
+      <textarea id="instructions" name="instructions" rows="7" placeholder="例如：
+John's Web site: 3 pages
+Index.html: menu + 大頭貼
+My classes(功課表): table
+註：TronClass 繳交請傳網頁執行畫面的截圖">{{ instructions }}</textarea>
+
+      <label class="field" for="rubric_text"><span>評分項目<span class="hint">每行一項：項目名稱｜配分｜評分說明（說明可省略）</span></span></label>
+      <textarea id="rubric_text" name="rubric_text" rows="9" required class="mono">{{ rubric_text }}</textarea>
+
+      <label class="choice wide-choice"><input type="checkbox" name="hint_feedback" value="1"{% if assignment.hint_feedback %} checked{% endif %}>{{ icon("message") }}
+        <span>提示模式評語<small>評語只指出問題，不寫出答案；改了要重新評分</small></span></label>
+
+      <div class="actions">
+        <button type="submit">{{ icon("check") }}儲存</button>
+        <button type="submit" class="secondary" formaction="/assignments/{{ assignment.id }}/rubric/draft" formnovalidate title="只填進欄位、不會自動儲存{% if ai.demo %}；示範模式是固定範例{% else %}；用 {{ ai.primary.spec.label }}，算一次 AI 呼叫{% endif %}">
+          {{ icon("sparkles") }}讓 AI 依作業說明草擬
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <aside class="split-side">
+    <section class="card" id="rubric-preview-card">
+      <div class="card-head">
+        <h2>{{ icon("eye") }}預覽</h2>
+        <span class="total-pill" id="rubric-total" aria-live="polite"></span>
+      </div>
+      <ol class="rubric-preview" id="rubric-preview"></ol>
+      <p class="muted small" id="rubric-preview-hint">輸入評分項目後，這裡會顯示每一項和滿分。</p>
+    </section>
+
+    <section class="card" id="materials">
+      <h2>{{ icon("folder") }}老師附件 <span class="badge">{{ materials | length }}／{{ max_materials }}</span></h2>
+      <p class="muted small">題目、範例、資料表定義或參考答案。</p>
+      {% call help() %}<ul>
+        <li>參考答案只給 AI 比對，不會出現在給學生的評語和口試題目裡。</li>
+        <li>附件內容上限約一張圖片和 1.5 萬字。</li>
+      </ul>{% endcall %}
+      {% if materials %}
+      <ul class="file-list">
+        {% for m in materials %}
+        <li>
+          <span class="file-icon hue-{{ 0 if m.role == 'handout' else 3 }}">{{ icon("file") }}</span>
+          <span class="file-meta"><a href="/assignments/{{ assignment.id }}/materials/{{ m.id }}">{{ m.original_name }}</a>
+            <small>{{ material_roles[m.role] }}・{{ m.size_bytes | filesize }}</small></span>
+          <form action="/assignments/{{ assignment.id }}/materials/{{ m.id }}/delete" method="post">
+            <button type="submit" class="icon-only" title="刪除 {{ m.original_name }}">{{ icon("trash") }}<span class="visually-hidden">刪除</span></button></form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if materials | length < max_materials %}
+      <form action="/assignments/{{ assignment.id }}/materials" method="post" enctype="multipart/form-data" class="stack">
+        <label class="field"><span>附件類型</span>
+          <select name="role" aria-label="附件類型" required>
+            {% for value, label in material_roles.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select></label>
+        <label class="dropzone compact">{{ icon("folder") }}<b>選擇檔案</b><span class="muted small">可多選；選好後按下面的「確認上傳」</span>
+          <input type="file" name="files" multiple required aria-label="選擇附件"></label>
+        <button type="submit" class="secondary">{{ icon("upload") }}確認上傳</button>
+      </form>
+      <p class="muted small">上傳會重新載入頁面，左邊的修改請先儲存。</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+<script src="{{ asset('js/rubric.js') }}" defer></script>
+{% endblock %}

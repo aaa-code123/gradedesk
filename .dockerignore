@@ -1,0 +1,6 @@
+# 映像只需要 app/ 和 requirements.txt；其他一律不放進去（特別是真實學生資料和金鑰）
+*
+!app/
+!requirements.txt
+**/__pycache__
+**/*.pyc

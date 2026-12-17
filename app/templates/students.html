@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}學生紀錄｜{{ brand.name }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("users") }}跨作業追蹤</p>
+    <h1>學生紀錄</h1>
+    <p class="muted">依學號整理每位學生在各次作業的表現，反覆出現問題、缺交多的排前面；可以只看一門課。</p>
+    {% call help() %}<p>同一個問題出現在 2 份以上作業算「反覆出現」。分數用助教確認的定案，還沒確認的用 AI 建議。</p>{% endcall %}
+  </div>
+</div>
+
+{% if course_options | length > 1 %}
+<nav class="segmented course-filter" aria-label="依課程篩選">
+  <a href="/students"{% if not selected %} aria-current="page"{% endif %}>全部課程</a>
+  {% for name, term in course_options %}
+  <a href="/students?course={{ name | urlencode }}&amp;term={{ term | urlencode }}"{% if selected == (name, term) %} aria-current="page"{% endif %}>{{ name or "未分類" }}{% if term %} <small>{{ term }}</small>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if not records %}
+<section class="card empty">
+  <div class="empty-art small-art">{% include "_illus_desk.html" %}</div>
+  <h2 class="center-title">還沒有學生資料</h2>
+  <p class="muted">新增作業後，這裡會依學號整理每位學生的繳交、分數和反覆出現的問題。</p>
+  <div class="actions center"><a class="button" href="/assignments/new">{{ icon("plus") }}新增作業</a></div>
+</section>
+{% else %}
+{% set rated = records | selectattr("average_percent", "ne", none) | map(attribute="average_percent") | list %}
+<div class="kpis">
+  <div class="kpi"><span class="kpi-icon hue-0">{{ icon("users") }}</span><div><strong>{{ records | length }}</strong><span>學生</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-2">{{ icon("refresh") }}</span><div><strong>{{ records | selectattr("recurring") | list | length }}</strong><span>有反覆出現的問題</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-5">{{ icon("alert") }}</span><div><strong>{{ records | selectattr("missing") | list | length }}</strong><span>有缺交</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-1">{{ icon("chart") }}</span><div><strong>{% if rated %}{{ (rated | sum / rated | length) | round | int }}%{% else %}—{% endif %}</strong><span>平均得分率</span></div></div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ icon("list") }}{% if selected %}{{ selected[0] or "未分類" }}{% if selected[1] %} {{ selected[1] }}{% endif %} 的學生{% else %}全部學生{% endif %} <span class="badge">{{ records | length }} 位</span></h2>
+    <label class="search">{{ icon("search") }}<input type="search" placeholder="搜尋學號或姓名" aria-label="搜尋學號或姓名" data-filter="students-table"></label>
+  </div>
+  <div class="table-scroll"><table id="students-table">
+    <thead><tr><th>學生</th><th>已繳／作業數</th><th>平均得分率</th><th>反覆出現的問題</th></tr></thead>
+    <tbody>
+      {% for r in records %}
+      <tr>
+        <td><a class="person" href="/students/{{ r.account | urlencode }}"><span class="avatar soft" aria-hidden="true">{{ (r.name or r.account)[-1:] }}</span>
+          <span><b>{{ r.name or "—" }}</b><small>{{ r.account }}</small></span></a></td>
+        <td class="nowrap">{{ r.submitted }}／{{ r.works | length }}{% if r.missing %} <span class="badge badge-warn">缺交 {{ r.missing }}</span>{% endif %}</td>
+        <td class="meter-cell">{% if r.average_percent is not none %}{% set pct = r.average_percent | round | int %}
+          <span class="mini-meter"><svg class="meter{% if pct < 60 %} low{% endif %}" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" x="0" y="0" width="100" height="10" rx="5"/><rect class="hbar" x="0" y="0" width="{{ [pct, 100] | min }}" height="10" rx="5"/></svg><b>{{ pct }}%</b></span>
+          {% else %}—{% endif %}</td>
+        <td>{% for x in r.recurring %}<span class="badge badge-accent">{{ x.label }}×{{ x.titles | length }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted small filter-empty" hidden>找不到符合的學生。</p>
+</section>
+{% endif %}
+{% endblock %}

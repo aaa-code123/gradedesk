@@ -1,0 +1,29 @@
+name: ai-grading-assistant
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  # 網站
+  - fastapi
+  - uvicorn
+  - jinja2
+  - python-multipart
+  # 讀寫檔案：TronClass 作業資料 xlsx、PDF、Word、圖片、檢討簡報
+  - openpyxl
+  - pypdf
+  # 截圖存成的 PDF 沒有文字，轉成圖片給 AI 看
+  - pypdfium2
+  - python-docx
+  - pillow
+  - python-pptx
+  # 批改後的程式碼 PDF（中文字型用系統字型）
+  - fpdf2
+  # AI 服務：Claude 用官方 SDK；Groq、Gemini、OpenRouter 等用 OpenAI 相容介面
+  - httpx
+  - anthropic
+  - openai
+  # 使用者金鑰加密
+  - cryptography
+  # 測試
+  - pytest
+  - pytest-cov

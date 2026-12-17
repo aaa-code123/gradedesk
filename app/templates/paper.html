@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}紙本作業｜{{ assignment.title }}{% endblock %}
+{% block content %}
+<p class="back-row"><a class="back" href="/assignments/{{ assignment.id }}">{{ icon("arrow-left") }}{{ assignment.title }}</a></p>
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+{% set done_pages = pages | selectattr("status", "equalto", "done") | list | length %}
+{% set no_id = pages | selectattr("status", "equalto", "done") | rejectattr("student_id") | rejectattr("class_seat") | rejectattr("student_name") | list | length %}
+{% set editable = not batch.confirmed_at %}
+{% set timed = pages | selectattr("seconds") | map(attribute="seconds") | list %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("scan") }}{{ assignment.title }}</p>
+    <h1>紙本作業辨識</h1>
+    <p class="muted">{{ batch.source_name }}・上傳於 {{ batch.created_at[:16] | replace("T", " ") }}{% if timed %}・AI 辨識花了 {{ timed | sum | duration }}（平均每頁 {{ (timed | sum / timed | length) | duration }}）{% endif %}</p>
+  </div>
+  {% if processing %}<a class="button secondary" href="/assignments/{{ assignment.id }}/paper/{{ batch.id }}">{{ icon("refresh") }}重新整理</a>{% endif %}
+</div>
+
+<div class="kpis">
+  <div class="kpi"><span class="kpi-icon hue-0">{{ icon("image") }}</span><div><strong>{{ pages | length }}</strong><span>頁</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-1">{{ icon("check-circle") }}</span><div><strong>{{ done_pages }}</strong><span>已辨識</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-2">{{ icon("user") }}</span><div><strong>{{ no_id }}</strong><span>沒寫身分</span></div></div>
+  <div class="kpi"><span class="kpi-icon hue-5">{{ icon("alert") }}</span><div><strong>{{ uncertain | length }}</strong><span>需要確認</span></div></div>
+</div>
+
+{% if batch.confirmed_at %}
+<p class="alert alert-ok">{{ icon("check-circle") }}<span>已於 {{ batch.confirmed_at[:16] | replace("T", " ") }} 確認並加入學生作業。</span></p>
+{% elif processing %}
+{% set pg = progress %}
+<div class="grade-progress is-active" data-paper-progress data-url="/assignments/{{ assignment.id }}/paper/{{ batch.id }}/status" aria-live="polite">
+  <div class="gp-head">
+    <span class="spinner" aria-hidden="true"></span>
+    <b class="gp-title">AI 正在逐頁辨識</b>
+    <span class="gp-count">已完成 <b data-pp-finished>{{ pg.finished }}</b>／{{ pg.pages }} 頁</span>
+    <span class="muted small" data-pp-eta>{% if pg.eta %}預估還要約 {{ pg.eta | duration }}{% endif %}</span>
+  </div>
+  <svg class="progress gp-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="progressbar" aria-label="紙本辨識進度"
+       aria-valuemin="0" aria-valuemax="{{ pg.pages }}" aria-valuenow="{{ pg.finished }}" data-pp-svg>
+    <rect class="track" x="0" y="0" width="100" height="8" rx="4"/>
+    <rect class="reviewed" x="0" y="0" width="{{ ((pg.finished / pg.pages * 100) if pg.pages else 0) | round(1) }}" height="8" rx="4" data-pp-bar/>
+  </svg>
+  <p class="muted small gp-note">辨識完會自動顯示結果，才能確認；可以先離開，辨識會在背景繼續。<a href="/assignments/{{ assignment.id }}/paper/{{ batch.id }}">重新整理</a></p>
+</div>
+{% else %}
+<div class="subtle-box guide-box">
+  <p>{{ icon("info") }}<span>請逐頁檢查學生和辨識文字，黃框的頁面要特別確認；文字可以直接改。確認後再到作業頁「開始 AI 評分」。</span></p>
+</div>
+{% endif %}
+
+{% if candidates and not batch.confirmed_at and not processing %}
+<section class="card new-students" id="new-students">
+  <div class="card-head">
+    <h2>{{ icon("user") }}名單裡沒有這 {{ candidates | length }} 個學號</h2>
+  </div>
+  <p class="muted">AI 從紙上讀到，但名單裡沒有。數字可能讀錯，請核對（可以直接改）再勾選加入；加入後頁面會自動選好學生，仍要逐頁檢查並按最下面的「確認，加入學生作業」。</p>
+  <form method="post" action="/assignments/{{ assignment.id }}/paper/{{ batch.id }}/students" class="stack">
+    <div class="table-scroll"><table class="candidate-table">
+      <thead><tr><th>加入</th><th>學號</th><th>姓名</th><th>班級座號</th><th>出現在</th></tr></thead>
+      <tbody>
+        {% for c in candidates %}
+        <tr{% if c.warnings %} class="needs-check"{% endif %}>
+          <td><input type="hidden" name="row" value="{{ loop.index }}">
+            <label class="check-cell"><input type="checkbox" name="add_{{ loop.index }}" value="1"{% if c.checked %} checked{% endif %} aria-label="加入 {{ c.account }}"></label></td>
+          <td><input name="account_{{ loop.index }}" value="{{ c.account }}" maxlength="30" pattern="[A-Za-z0-9_\-]{1,30}" required class="id-input" aria-label="學號">
+            {% for w in c.warnings %}<div class="warn-text small">{{ icon("alert") }}{{ w }}</div>{% endfor %}</td>
+          <td><input name="name_{{ loop.index }}" value="{{ c.name }}" maxlength="50" placeholder="姓名（沒讀到）" aria-label="姓名"></td>
+          <td><input name="seat_{{ loop.index }}" value="{{ c.seat }}" maxlength="12" class="seat-input" placeholder="班級座號" aria-label="班級座號"></td>
+          <td class="nowrap">{% for pg_ref in c.pages %}<a href="#page-{{ pg_ref.id }}">第 {{ pg_ref.no }} 頁</a>{% if not loop.last %}、{% endif %}{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="actions"><button type="submit">{{ icon("plus") }}把勾選的學生加入名單</button>
+      <span class="muted small">有黃色提醒的預設不勾選，請看過照片再決定。</span></p>
+  </form>
+</section>
+{% endif %}
+
+{% set ns_check = namespace(n=0) %}
+{% for page in pages if page.id in uncertain or page.status == "failed" %}{% set ns_check.n = ns_check.n + 1 %}{% endfor %}
+{% if ns_check.n and ns_check.n < pages | length %}
+<nav class="segmented page-filter" data-page-filter aria-label="顯示哪些頁">
+  <a href="#" aria-current="page" data-show="all">{{ icon("image") }}全部 {{ pages | length }} 頁</a>
+  <a href="#" data-show="check">{{ icon("alert") }}只看要確認的 {{ ns_check.n }} 頁</a>
+</nav>
+{% endif %}
+
+<form action="/assignments/{{ assignment.id }}/paper/{{ batch.id }}/confirm" method="post" class="paper-form">
+{% for page in pages %}
+<section class="card paper-page{% if page.id in uncertain or page.status == "failed" %} needs-check{% endif %}" id="page-{{ page.id }}">
+  <a class="paper-thumb" href="/assignments/{{ assignment.id }}/paper/{{ batch.id }}/pages/{{ page.id }}.jpg?v={{ page.rotation }}" target="_blank" rel="noopener"
+     data-lightbox="paper" data-caption="第 {{ page.page_no }} 頁{% if page.student_name or page.student_id %}・{{ page.student_id or '' }} {{ page.student_name or '' }}{% endif %}">
+    <img src="/assignments/{{ assignment.id }}/paper/{{ batch.id }}/pages/{{ page.id }}.jpg?v={{ page.rotation }}" alt="第 {{ page.page_no }} 頁" loading="lazy">
+    <span class="zoom">{{ icon("eye") }}看大圖</span></a>
+  <div class="stack">
+    <div class="card-head">
+      <h2>{{ icon("file") }}第 {{ page.page_no }} 頁</h2>
+      <span class="badge grade-{{ page.status }}">{{ page_labels[page.status] }}</span>
+    </div>
+    {% if editable %}
+    {% set page_url = "/assignments/" ~ assignment.id ~ "/paper/" ~ batch.id ~ "/pages/" ~ page.id %}
+    <div class="page-tools" role="group" aria-label="第 {{ page.page_no }} 頁的工具">
+      <button type="submit" class="secondary small-button" formaction="{{ page_url }}/rotate" name="direction" value="left" formnovalidate title="逆時針轉 90 度">{{ icon("undo") }}向左轉</button>
+      <button type="submit" class="secondary small-button" formaction="{{ page_url }}/rotate" name="direction" value="right" formnovalidate title="順時針轉 90 度">{{ icon("redo") }}向右轉</button>
+      {% if page.status in ("done", "failed") %}<button type="submit" class="secondary small-button" formaction="{{ page_url }}/reread" formnovalidate title="用目前的方向重新辨識，算一次 AI 呼叫">{{ icon("refresh") }}重新辨識</button>{% endif %}
+      {% if page.rotation %}<span class="muted small">已轉 {{ page.rotation }} 度</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if page.error %}<p class="alert alert-error">{{ icon("alert") }}<span>{{ page.error }}</span></p>{% endif %}
+    {% if page.status == "done" %}
+    <p class="read-id">{{ icon("scan") }}AI 讀到：
+      {% if page.student_id or page.class_seat or page.student_name %}
+      {% if page.student_id %}<span class="badge">學號 {{ page.student_id }}</span>{% endif %}
+      {% if page.class_seat %}<span class="badge">班級座號 {{ page.class_seat }}</span>{% endif %}
+      {% if page.student_name %}<span class="badge">姓名 {{ page.student_name }}</span>{% endif %}
+      {% else %}<b>沒寫身分</b>{% endif %}
+      {% if page.questions %}<span class="muted small">・寫了 {{ page.questions | join("、") }}</span>{% endif %}</p>
+    {% if page.id in notes and not batch.confirmed_at %}<p class="alert alert-warn">{{ icon("alert") }}<span>{{ notes[page.id] }}</span></p>{% endif %}
+    {% endif %}
+    {% set selected = page.submission_id if batch.confirmed_at else suggested[page.id] %}
+    <label for="student_{{ page.id }}">屬於哪位學生</label>
+    <select id="student_{{ page.id }}" name="student_{{ page.id }}" data-student-select{% if page.id in follows %} data-follows-prev{% endif %} {% if batch.confirmed_at or processing %}disabled{% endif %}>
+      <option value="">— 不加入 —</option>
+      {% for s in submissions %}
+      <option value="{{ s.id }}" {% if s.id == selected %}selected{% endif %}>{{ s.account }} {{ s.name }}{% if s.seat %}（{{ s.seat }}）{% endif %}</option>
+      {% endfor %}
+    </select>
+    {% if page.id in follows and not batch.confirmed_at %}<p class="muted small follow-hint">{{ icon("arrow-up") }}沒寫身分，跟著前一頁（前一頁改選學生時這頁會一起改）</p>{% endif %}
+    {% if page.status == "done" %}
+    <label for="text_{{ page.id }}">辨識文字<span class="muted small">（[?] 是看不清楚的地方）</span></label>
+    <textarea id="text_{{ page.id }}" name="text_{{ page.id }}" rows="{{ [[(page.text or "").count("\n") + 2, 4] | max, 12] | min }}" {% if batch.confirmed_at %}readonly{% endif %}>{{ page.text }}</textarea>
+    {% if page.unclear %}<p class="issue-box small">{{ icon("eye") }}看不清楚：{{ page.unclear | join("；") }}</p>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+{% if not batch.confirmed_at and not processing %}
+<div class="confirm-bar">
+  <span class="muted">檢查完 {{ pages | length }} 頁了嗎？確認後會加進學生作業。</span>
+  <button type="submit">{{ icon("check") }}確認，加入學生作業</button>
+</div>
+{% endif %}
+</form>
+
+{% if not batch.confirmed_at %}
+<section class="card danger-zone">
+  <h2>{{ icon("trash") }}刪除這批上傳</h2>
+  <form action="/assignments/{{ assignment.id }}/paper/{{ batch.id }}/delete" method="post" class="actions">
+    <button type="submit" class="danger">{{ icon("trash") }}刪除這批上傳</button>
+    <span class="muted small">上傳錯檔案時使用；會刪除這批的圖片和辨識結果。</span>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

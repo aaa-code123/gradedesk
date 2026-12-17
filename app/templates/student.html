@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ record.account }}｜學生紀錄{% endblock %}
+{% block content %}
+<p class="back-row"><a class="back" href="/students">{{ icon("arrow-left") }}學生紀錄</a></p>
+<section class="card profile">
+  <span class="avatar big" aria-hidden="true">{{ (record.name or record.account)[-1:] }}</span>
+  <div class="profile-main">
+    <p class="eyebrow">{{ icon("user") }}學生</p>
+    <h1>{{ record.name or record.account }}</h1>
+    <p class="muted">學號 {{ record.account }}</p>
+  </div>
+  <dl class="profile-stats">
+    <div><dt>已繳</dt><dd>{{ record.submitted }}<small>／{{ record.works | length }}</small></dd></div>
+    <div><dt>平均得分率</dt><dd>{% if record.average_percent is not none %}{{ record.average_percent | round | int }}<small>%</small>{% else %}—{% endif %}</dd></div>
+    <div><dt>反覆出現的問題</dt><dd>{{ record.recurring | length }}</dd></div>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>{{ icon("refresh") }}反覆出現的問題</h2>
+  {% if record.recurring %}
+  <ul class="recurring">
+    {% for x in record.recurring %}
+    <li><span class="count-pill">×{{ x.titles | length }}</span><div><b>{{ x.label }}</b><small>{{ x.titles | join("、") }}</small></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="alert alert-ok">{{ icon("check-circle") }}<span>沒有在 2 份以上作業出現的問題。</span></p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ icon("file") }}各次作業 <span class="badge">{{ record.works | length }} 份</span></h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>作業</th><th>課程</th><th>狀態</th><th>分數</th><th>問題</th><th>弱項<span class="muted small">（得分率低於 {{ weak_percent }}%）</span></th></tr></thead>
+    <tbody>
+      {% for w in record.works %}
+      <tr>
+        <td><a class="strong" href="/assignments/{{ w.assignment_id }}/submissions/{{ w.submission_id }}">{{ w.title }}</a></td>
+        <td>{{ w.course or "—" }}</td>
+        <td><span class="status status-{{ 'ok' if w.status == '已繳' else 'none' }}">{{ w.status }}</span></td>
+        <td class="nowrap">{% if w.score is not none %}<b>{{ w.score | round(2) }}</b><span class="muted">／{{ w.max_score | round(2) }}</span>{% if not w.confirmed %} <span class="badge">AI 建議</span>{% else %} <span class="badge badge-ok">已確認</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% for i in w.issues %}<span class="badge">{{ i }}</span> {% else %}—{% endfor %}</td>
+        <td>{% for i in w.weak_items %}<span class="badge badge-warn">{{ i }}</span> {% else %}—{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

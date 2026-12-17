@@ -1,0 +1,10 @@
+{# 作業的子頁面（評分標準、錯誤分群、相似作業、全班分析、處理紀錄）共用：回作業頁，或直接切到其他子頁面。用前先 set nav_current。 #}
+<div class="back-row assignment-nav">
+  <a class="back" href="/assignments/{{ assignment.id }}">{{ icon("arrow-left") }}{{ assignment.title }}</a>
+  <nav class="sub-links" aria-label="這份作業的其他頁面">
+    {% for key, label, ico in [("rubric", "評分標準", "clipboard"), ("groups", "錯誤分群", "layers"), ("similarity", "相似作業", "copy"),
+                               ("analysis", "全班分析", "chart"), ("log", "處理紀錄", "list")] %}
+    <a href="/assignments/{{ assignment.id }}/{{ key }}"{% if key == nav_current %} aria-current="page"{% endif %}>{{ icon(ico) }}{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>

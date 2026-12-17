@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% block title %}{{ submission.account }}｜{{ assignment.title }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+<p class="back-row"><a class="back" href="/assignments/{{ assignment.id }}">{{ icon("arrow-left") }}{{ assignment.title }}</a>
+  <span class="actions"><a class="button secondary" href="/assignments/{{ assignment.id }}/groups">{{ icon("layers") }}錯誤分群</a>
+  {% if next_pending %}<a class="button" href="/assignments/{{ assignment.id }}/submissions/{{ next_pending }}" data-leave-check>下一份待確認{{ icon("arrow-right") }}</a>{% endif %}</span></p>
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}{% if just_saved %}・<a href="/assignments/{{ assignment.id }}/submissions/{{ just_saved.id }}">{{ icon("arrow-left") }}回到剛剛確認的 {{ just_saved.account }} {{ just_saved.name }}</a>{% endif %}</span></p>{% endif %}
+{% if nav.total > 1 %}
+<nav class="sub-nav" aria-label="切換學生">
+  {% if nav.prev %}<a class="button secondary" href="/assignments/{{ assignment.id }}/submissions/{{ nav.prev.id }}" data-leave-check rel="prev">{{ icon("arrow-left") }}上一位<small>{{ nav.prev.account }} {{ nav.prev.name }}</small></a>{% else %}<span class="button secondary is-disabled" aria-disabled="true">{{ icon("arrow-left") }}上一位</span>{% endif %}
+  <span class="muted small">{{ "已繳" if nav.only_submitted else "全部學生" }}第 {{ nav.position }}／{{ nav.total }} 位（依學號，不用儲存就能切換）</span>
+  {% if nav.next %}<a class="button secondary" href="/assignments/{{ assignment.id }}/submissions/{{ nav.next.id }}" data-leave-check rel="next">下一位<small>{{ nav.next.account }} {{ nav.next.name }}</small>{{ icon("arrow-right") }}</a>{% else %}<span class="button secondary is-disabled" aria-disabled="true">下一位{{ icon("arrow-right") }}</span>{% endif %}
+</nav>
+{% endif %}
+<section class="card">
+  <div class="card-head">
+    <h1 class="student-title"><span class="avatar big" aria-hidden="true">{{ submission.name[:1] if submission.name else "?" }}</span><span>{{ submission.account }} {{ submission.name }}</span></h1>
+    <a class="button secondary" href="/students/{{ submission.account | urlencode }}">{{ icon("user") }}這位學生的所有作業</a>
+  </div>
+  <p>
+    <span class="status status-{{ 'ok' if submission.status == '已繳' else 'none' }}">{{ submission.status }}</span>
+    {% if submission.late_submitted_at %}・補繳時間 {{ submission.late_submitted_at }}{% endif %}
+    {% if submission.final_score is not none %}・TronClass 目前成績 {{ submission.final_score | round(1) }}{% endif %}
+  </p>
+  {# AI 建議卡「沒有提供給 AI 的部分」已經列出的就不在這裡重複 #}
+  {% set shown_notes = grade.notes if grade and grade.status == "done" else [] %}
+  {% for e in events if e.level != "info" and e.message not in shown_notes %}
+  <p class="alert alert-warn">{{ icon("alert") }}<span>{{ e.message }}</span></p>
+  {% endfor %}
+  {% if links %}
+  <div class="alert alert-warn">
+    <p>{{ icon("link") }} <strong>學生附了 {{ links | length }} 個網址</strong>：AI 看不到網址內容，請自行點開確認。</p>
+    <ul class="links">{% for url in links %}<li><a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">{{ url }}</a></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+</section>
+
+<nav class="chip-nav sub-jump" aria-label="跳到">
+  <a class="chip" href="#review">{{ icon("clipboard") }}評分</a>
+  <a class="chip" href="#work">{{ icon("folder") }}作業內容<b>{{ files | length }} 個附件</b></a>
+  <a class="chip" href="#oral">{{ icon("mic") }}口試題目</a>
+  <a class="chip" href="#events">{{ icon("list") }}處理紀錄</a>
+</nav>
+
+<div class="grade-layout">
+<div class="score-col">
+{% set ai_done = grade and grade.status == "done" %}
+<section class="card review" id="review">
+  <div class="card-head">
+    <h2>{{ icon("clipboard") }}評分</h2>
+    {% if review %}<span class="badge review-{{ review.status }}">{{ review_labels[review.status] }}</span>{% endif %}
+  </div>
+  {% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+  {% for reason in stale %}<p class="alert alert-warn">{{ icon("alert") }}<span>{{ reason }}</span></p>{% endfor %}
+
+  <div class="score-pair">
+    <div class="score-box" id="ai">
+      <span class="score-label">{{ icon("sparkles") }}AI 建議</span>
+      {% if ai_done %}
+      <p class="score">{{ grade.total_score | round(2) }}<span>／{{ grade.max_score | round(2) }} 分</span></p>
+      <span class="confidence-{{ grade.confidence }}">信心 {{ confidence_labels[grade.confidence] }}</span>
+      {% elif grade %}
+      <p><span class="badge grade-{{ grade.status }}">{{ status_labels[grade.status] }}</span></p>
+      {% if grade.error %}<p class="small">{{ grade.error }}</p>{% endif %}
+      {% else %}
+      <p class="muted small">還沒有 AI 評分</p>
+      {% endif %}
+    </div>
+    <div class="score-box{% if review %} done{% endif %}">
+      <span class="score-label">{{ icon("check") }}助教確認</span>
+      {% if review %}
+      <p class="score">{{ review.total_score | round(2) }}<span>／{{ review.max_score | round(2) }} 分</span></p>
+      <span class="muted small">{{ review.username or "已刪除的帳號" }}・{{ review.reviewed_at[5:16] | replace("T", " ") }}</span>
+      {% else %}
+      <p class="muted small">還沒確認</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if triage %}
+  <p class="triage-line"><span class="badge triage-{{ triage[0] }}">{{ triage_labels[triage[0]] }}</span>
+    {% if triage[1] %}<span class="muted small">{{ triage[1] | join("；") }}</span>{% endif %}</p>
+  {% endif %}
+  {% if ai_done and grade.notes %}
+  <div class="alert alert-warn notes">{{ icon("alert") }}<div><b>沒有提供給 AI 的部分</b>
+    <ul>{% for note in grade.notes %}<li>{{ note }}</li>{% endfor %}</ul></div></div>
+  {% endif %}
+
+  {% if not rubric %}
+  <p class="muted">還沒設定評分標準。<a href="/assignments/{{ assignment.id }}/rubric">設定評分標準</a></p>
+  {% else %}
+  <form action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/review" method="post" class="stack" data-unsaved-guard>
+    <table class="score-table">
+      <thead><tr><th>項目</th><th>分數</th></tr></thead>
+      <tbody>
+        {% for item in rubric %}
+        {% set ai_item = grade["items"][loop.index0] if can_accept else none %}
+        <tr>
+          <td><label for="score_{{ loop.index }}">{{ item.title }}</label>
+            {% if item.criteria %}<div class="muted small">{{ item.criteria }}</div>{% endif %}
+            {% if ai_item %}<div class="ai-reason">{{ icon("sparkles") }}<span><b>AI {{ ai_item.score | round(2) }} 分</b>{% if ai_item.reason %}：{{ ai_item.reason }}{% endif %}</span></div>{% endif %}</td>
+          <td class="nowrap"><input id="score_{{ loop.index }}" name="score_{{ loop.index }}" class="score-input" type="number"
+                     min="0" max="{{ item.max_points }}" step="any" value="{{ form.scores[loop.index0] }}" required>
+              ／{{ item.max_points | round(2) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <label for="feedback">給學生的評語（會匯出到成績檔）</label>
+    <textarea id="feedback" name="feedback" rows="5">{{ form.feedback }}</textarea>
+    <div class="actions">
+      <button type="submit" name="action" value="save">{{ icon("check") }}儲存並看下一份</button>
+      {% if can_accept %}
+      <button type="submit" name="action" value="accept" class="secondary" formnovalidate>{{ icon("sparkles") }}直接接受 AI 建議</button>
+      {% endif %}
+      {% if review %}<button type="submit" form="reopen-form" class="link">取消確認</button>{% endif %}
+    </div>
+  </form>
+  {% if review %}
+  <form id="reopen-form" action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/review/reopen" method="post"></form>
+  {% endif %}
+  {% endif %}
+
+  {% set regrade %}
+  <form action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/grade" method="post">
+    <button type="submit" class="secondary">{{ icon("sparkles") }}{% if grade %}重新評分{% else %}AI 評分這份作業{% endif %}</button>
+  </form>
+  {% endset %}
+  {% if ai_done %}
+  <details class="panel fold">
+    <summary>{{ icon("sparkles") }}AI 評分細節</summary>
+    {% if grade.confidence_reason %}<p>信心說明：{{ grade.confidence_reason }}</p>{% endif %}
+    {% if grade.issues %}<p>問題標籤：{% for issue in grade.issues %}<span class="badge">{{ issue }}</span>{% endfor %}</p>{% endif %}
+    {% if not can_accept %}
+    <table>
+      <thead><tr><th>項目</th><th>分數</th><th>理由</th></tr></thead>
+      <tbody>
+        {% for item in grade["items"] %}
+        <tr><td>{{ item.title }}</td><td class="nowrap">{{ item.score | round(2) }}／{{ item.max_points | round(2) }}</td><td>{{ item.reason }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <h3>AI 寫的評語</h3>
+    <pre class="content">{{ grade.feedback }}</pre>
+    {% if review and review.ai_total_score is not none and review.ai_total_score != review.total_score %}<p class="muted small">確認時 AI 建議 {{ review.ai_total_score | round(2) }} 分</p>{% endif %}
+    <p class="muted small">{{ grade.provider }}（{{ grade.model }}）・{{ grade.updated_at[:16] | replace("T", " ") }}{% if grade.seconds is not none %}・花了 {{ grade.seconds | duration }}{% endif %}</p>
+    {{ regrade }}
+  </details>
+  {% else %}
+  {% if grade %}{% else %}<p class="muted small">到作業頁設定評分標準後按「開始 AI 評分」，或在這裡只評這一份。</p>{% endif %}
+  {{ regrade }}
+  {% endif %}
+
+  {% if history %}
+  <details class="panel fold">
+    <summary>{{ icon("list") }}修改紀錄（{{ history | length }}）</summary>
+    <div class="table-scroll"><table class="history">
+      <thead><tr><th>時間</th><th>助教</th><th>動作</th><th>分數</th><th>評語</th></tr></thead>
+      <tbody>
+        {% for h in history %}
+        <tr>
+          <td class="nowrap">{{ h.created_at[:16] | replace("T", " ") }}</td>
+          <td>{{ h.username or "已刪除的帳號" }}</td>
+          <td>{{ action_labels.get(h.action, h.action) }}</td>
+          <td>{% if h.total_score is not none %}<span class="nowrap">{{ h.total_score | round(2) }}</span>
+            {% if h["items"] %}<div class="muted small">{% for i in h["items"] %}{{ i.title }} {{ i.score | round(2) }}{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}{% endif %}</td>
+          <td>{% if h.feedback %}<details><summary>查看</summary><pre class="content">{{ h.feedback }}</pre></details>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </details>
+  {% endif %}
+</section>
+</div>
+
+<div class="work-col" id="work">
+{% if submission.content_text %}
+<section class="card">
+  <h2>{{ icon("file") }}文字內容（TronClass 編輯器）</h2>
+  <pre class="content">{{ submission.content_text }}</pre>
+</section>
+{% endif %}
+
+<section class="card" id="files">
+  <h2>{{ icon("folder") }}附件</h2>
+  <details class="panel">
+    <summary>{{ icon("upload") }}幫這位學生上傳檔案（補交、拍照的作業）</summary>
+    <form action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/files" method="post" enctype="multipart/form-data" class="upload">
+      <label class="dropzone compact">{{ icon("upload") }}<b>選檔案</b><span class="muted small">可多選；zip 會自動解開</span><input type="file" name="files" multiple></label>
+      <label class="dropzone compact">{{ icon("camera") }}<b>用手機拍照</b><span class="muted small">直接開相機</span><input type="file" name="files" accept="image/*" capture="environment" multiple></label>
+      <button type="submit">{{ icon("upload") }}上傳</button>
+    </form>
+    <p class="muted small">上傳後狀態改成「已繳」；評分過的作業要重新評分。</p>
+  </details>
+  {% if has_comments %}
+  <form class="actions annotated-download" method="get" action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/annotated">
+    <label>下載批改檔
+      <select name="format">{% for value, label in formats.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit" class="secondary" title="到 TronClass 批改頁按「新增批改附件」上傳">{{ icon("download") }}下載</button>
+  </form>
+  {% endif %}
+  {% for f in files %}
+  <div class="file" id="file-{{ f.row.id }}">
+    <h3>{{ icon({"image": "image", "pdf": "file", "video": "video", "web": "code", "code": "code"}.get(f.row.kind, "file")) }}{{ f.row.rel_path | basename }} <span class="badge">{{ f.row.kind | kind_label }}</span> <span class="muted">{{ f.row.size_bytes | filesize }}</span></h3>
+    {% if f.row.kind in ("image", "pdf") %}
+    <p class="actions"><a class="button secondary" href="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/mark/{{ f.row.id }}">{{ icon("pen") }}畫記批改</a>
+      {% if f.marked_pages %}<span class="muted small">已畫記{% if f.row.kind == "pdf" %}第 {{ f.marked_pages | join("、") }} 頁{% endif %}，下載批改檔時會放進 PDF</span>{% endif %}</p>
+    {% endif %}
+    {% if f.row.kind == "web" and f.row.rel_path.lower().endswith(("html", "htm")) %}
+      <details class="preview">
+        <summary>{{ icon("eye") }} 預覽網頁</summary>
+        <p class="muted small"><span title="學生網頁的 script 和外部資源（CDN、網路字型）不會載入">樣子可能和學生電腦上不同</span>・<a href="{{ f.view_url }}" target="_blank" rel="noopener">另開分頁</a></p>
+        <iframe src="{{ f.view_url }}" title="{{ f.row.rel_path | basename }} 預覽" loading="lazy"></iframe>
+      </details>
+    {% endif %}
+    {% if f.row.kind == "video" %}
+      {% if f.row.rel_path | video_mode == "play" %}
+      <video class="attachment" controls preload="metadata" src="{{ f.view_url }}"></video>
+      <p class="muted small">AI 沒看這部影片，請自行觀看・<a href="{{ f.view_url }}" download>下載</a></p>
+      {% else %}
+      <p class="muted small">瀏覽器不能播放這種格式，請<a href="{{ f.view_url }}">下載</a>觀看（AI 沒看這部影片）。</p>
+      {% endif %}
+    {% endif %}
+    {% if f.row.kind == "image" %}
+      <a href="{{ f.view_url }}" target="_blank" rel="noopener" data-lightbox="files" data-caption="{{ f.row.rel_path | basename }}"><img class="attachment" src="{{ f.view_url }}" alt="{{ f.row.rel_path | basename }}" loading="lazy"></a>
+    {% endif %}
+    {% if f.text is not none %}
+      <p class="muted">編碼：{{ f.encoding }}{% if f.truncated %}・檔案太長，只顯示前段{% endif %}
+        ・點行號加註解{% if not f.source_ok %}（這種檔案只能輸出 PDF）{% endif %}</p>
+      <div class="code-view">
+      <table class="code" id="code-{{ f.row.id }}">
+        {% for line in f.lines %}{% set n = loop.index %}
+        <tr id="f{{ f.row.id }}-L{{ n }}"><td class="ln"><a href="#cf-{{ f.row.id }}" data-file="{{ f.row.id }}" data-line="{{ n }}" title="在第 {{ n }} 行加註解">{{ n }}</a></td><td class="src">{{ line }}</td></tr>
+        {% for c in f.comments.get(n, []) %}
+        <tr class="comment-row"><td class="ln"></td><td>
+          <div class="line-comment" data-color="{{ c.color }}">
+            <svg class="dot" width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="{{ c.color }}"/></svg>
+            <span class="body">{{ c.body }}</span>
+            <details class="edit"><summary>編輯</summary>
+              <form method="post" action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/comments/{{ c.id }}" class="stack">
+                <select name="color" aria-label="顏色">
+                  {% for value, label in colors.items() %}<option value="{{ value }}"{% if value == c.color %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                  {% if c.color not in colors %}<option value="{{ c.color }}" selected>自選 {{ c.color }}</option>{% endif %}
+                </select>
+                <textarea name="body" rows="2" maxlength="2000" required aria-label="註解內容">{{ c.body }}</textarea>
+                <p class="actions"><button type="submit">儲存</button><button type="submit" name="delete" value="1" class="secondary">刪除</button></p>
+              </form>
+            </details>
+          </div>
+        </td></tr>
+        {% endfor %}
+        {% endfor %}
+      </table>
+      </div>
+      <form id="cf-{{ f.row.id }}" class="comment-form stack" method="post" action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/comments">
+        <input type="hidden" name="file_id" value="{{ f.row.id }}">
+        <p class="comment-fields">
+          <label>第 <input type="number" name="line" min="1" max="{{ f.lines | length }}" required class="line-input"> 行</label>
+          <span class="swatches" role="radiogroup" aria-label="顏色">
+            {% for value, label in colors.items() %}
+            <label class="swatch"><input type="radio" name="color" value="{{ value }}"{% if value == default_color %} checked{% endif %}><svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="3" fill="{{ value }}"/></svg>{{ label }}</label>
+            {% endfor %}
+            <label class="swatch"><input type="radio" name="color" value="custom">自選 <input type="color" name="custom_color" value="#ff4081" aria-label="自選顏色"></label>
+          </span>
+        </p>
+        {% if grade and grade.issues %}
+        <label>帶入 AI 抓到的問題
+          <select name="preset" class="preset"><option value="">（不帶入）</option>{% for issue in grade.issues %}<option>{{ issue }}</option>{% endfor %}</select>
+        </label>
+        {% endif %}
+        <label>註解<textarea name="body" rows="2" maxlength="2000" placeholder="例如：這裡少了 ORDER BY，結果順序不固定"></textarea></label>
+        <p class="actions"><button type="submit">{{ icon("message") }}加入註解</button></p>
+      </form>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="muted">沒有附件。</p>
+  {% endfor %}
+</section>
+</div>
+</div>
+
+<section class="card" id="oral">
+  <h2>{{ icon("mic") }}口試確認題目</h2>
+  <p class="muted">請 AI 針對這份作業出 2～3 題，當面確認學生懂不懂自己的作業。</p>
+  {% call help("什麼時候用") %}<p>作業和別人高度相似（見<a href="/assignments/{{ assignment.id }}/similarity">相似作業</a>）或明顯超出課程範圍時使用。這只是確認學生是否理解，系統不判定抄襲或 AI 代寫。</p>{% endcall %}
+  {% if oral %}
+  <ol>
+    {% for q in oral.questions %}
+    <li><strong>{{ q.question }}</strong>{% if q.look_for %}<div class="muted">回答重點：{{ q.look_for }}</div>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <p class="muted small">{{ oral.provider }}（{{ oral.model }}）・{{ oral.created_at[:16] | replace("T", " ") }}</p>
+  {% endif %}
+  <form action="/assignments/{{ assignment.id }}/submissions/{{ submission.id }}/oral" method="post">
+    <button type="submit" class="secondary" title="{% if ai.demo %}示範模式：題目是固定範例{% else %}用 {{ ai.primary.spec.label }}，算一次 AI 呼叫{% endif %}">{{ icon("mic") }}{% if oral %}重新出題{% else %}產生口試確認題目{% endif %}</button>
+  </form>
+</section>
+
+<section class="card" id="events">
+  <h2>{{ icon("list") }}處理紀錄</h2>
+  <ul class="events">
+    {% for e in events %}
+    <li class="event-{{ e.level }}">{{ e.created_at[11:19] }}［{{ e.step }}］{{ e.message }}</li>
+    {% endfor %}
+  </ul>
+</section>
+<script src="{{ asset('js/annotate.js') }}" defer></script>
+{% endblock %}

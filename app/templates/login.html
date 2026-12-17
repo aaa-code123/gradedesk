@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}登入｜{{ brand.name }}{% endblock %}
+{% block content %}
+<div class="auth">
+  <div class="auth-art">
+    <p class="eyebrow">{{ brand.name }} {{ brand.english }}</p>
+    <h1>助教的批改工作台</h1>
+    <ul class="auth-points">
+      <li>{{ icon("check-circle") }}AI 先依評分標準給建議分數和評語</li>
+      <li>{{ icon("check-circle") }}錯誤分群、逐份確認，在程式碼和照片上直接批改</li>
+      <li>{{ icon("check-circle") }}匯出成績 Excel、批改檔，帶回 TronClass</li>
+    </ul>
+    {% include "_illus_desk.html" %}
+  </div>
+  <div class="auth-form">
+
+    <h2>登入</h2>
+    <p class="muted">歡迎回來，請輸入帳號和密碼。</p>
+  {% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+  <form action="/login" method="post" class="stack">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="username">帳號</label>
+    <input id="username" name="username" autocomplete="username" required autofocus>
+    <label for="password">密碼</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">登入</button>
+  </form>
+  <p class="muted">還沒有帳號？<a href="/signup">註冊</a>{% if signup_needs_code %}（需要邀請碼）{% endif %}</p>
+  </div>
+</div>
+{% endblock %}

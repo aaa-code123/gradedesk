@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}相似作業｜{{ assignment.title }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+{% set nav_current = "similarity" %}{% include "_assignment_nav.html" %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("copy") }}{{ assignment.title }}</p>
+    <h1>相似作業</h1>
+    <p class="muted">兩兩比對學生的文字內容和完全相同的附件。</p>
+    {% call help("怎麼比對") %}<ul>
+      <li>列出相同片段佔較短那份作業 {{ (threshold * 100) | round | int }}% 以上，或有相同附件的配對。</li>
+      <li>先排除作業說明和老師附件（題目、參考答案）裡就有的內容，以及很多人都有的內容和檔案（例如範本）。</li>
+      <li>比對時忽略空白和大小寫。</li>
+      <li>答案固定的作業（例如 SQL）寫對的人本來就像，可以直接在學生作業頁產生口試題目。</li>
+    </ul>{% endcall %}
+  </div>
+</div>
+
+<p class="alert alert-warn">{{ icon("alert") }}<span>相似不代表抄襲，也可能是一起討論或答案本來就固定。請助教判斷，需要時用「口試確認題目」請學生說明。</span></p>
+
+<section class="card">
+    <div class="card-head">
+      <h2>{{ icon("users") }}相似的配對 <span class="badge">{{ pairs | length }} 組</span></h2>
+    </div>
+    {% if pairs %}
+    <ul class="pair-list">
+      {% for p in pairs %}
+      {% set pct = ((p.score or 0) * 100) | round | int %}
+      <li class="pair">
+        <div class="pair-people">
+          <a class="person" href="/assignments/{{ assignment.id }}/submissions/{{ p.a.id }}#oral"><span class="avatar soft" aria-hidden="true">{{ (p.a.name or p.a.account)[-1:] }}</span><span><b>{{ p.a.name or p.a.account }}</b><small>{{ p.a.account }}</small></span></a>
+          <span class="pair-link" aria-hidden="true">{{ icon("link") }}</span>
+          <a class="person" href="/assignments/{{ assignment.id }}/submissions/{{ p.b.id }}#oral"><span class="avatar soft" aria-hidden="true">{{ (p.b.name or p.b.account)[-1:] }}</span><span><b>{{ p.b.name or p.b.account }}</b><small>{{ p.b.account }}</small></span></a>
+        </div>
+        <div class="pair-score">
+          <div class="meter-head"><b>文字相似度</b><span>{% if p.score %}{{ pct }}%{% else %}—{% endif %}</span></div>
+          <svg class="meter{% if pct >= 80 %} issue{% endif %}" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" x="0" y="0" width="100" height="10" rx="5"/><rect class="hbar" x="0" y="0" width="{{ [pct, 100] | min }}" height="10" rx="5"/></svg>
+          {% if p.shared_files %}<p class="pair-files">{{ icon("file") }}相同的附件：{% for f in p.shared_files %}<span class="badge badge-warn">{{ f }}</span> {% endfor %}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty slim">
+      <span class="empty-icon">{{ icon("check-circle") }}</span>
+      <p><b>沒有找到高度相似的作業。</b></p>
+      <p class="muted small">門檻是相同片段佔較短那份 {{ (threshold * 100) | round | int }}% 以上，或有完全相同的附件。</p>
+    </div>
+    {% endif %}
+  </section>
+{% endblock %}

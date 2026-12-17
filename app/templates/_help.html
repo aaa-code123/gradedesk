@@ -1,0 +1,7 @@
+{# 可展開的說明：預設收起，點「說明」才顯示。用法：{% call help() %}…{% endcall %} #}
+{% macro help(label="說明") -%}
+<details class="help">
+  <summary>{{ icon("info") }}<span>{{ label }}</span></summary>
+  <div class="help-body">{{ caller() }}</div>
+</details>
+{%- endmacro %}

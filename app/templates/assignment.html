@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+{% block title %}{{ assignment.title }}｜{{ brand.name }}{% endblock %}
+{% block content %}
+{% from "_help.html" import help %}
+{% set reviewed = review_counts.values() | sum %}
+{% set n_students = submissions | length %}
+{% set graded_done = grade_counts.get("done", 0) if grade_counts else 0 %}
+{% set s1 = n_students > 0 %}
+{% set s2 = (rubric or []) | length > 0 %}
+{% set s3 = submitted > 0 and graded_done >= submitted %}
+{% set s4 = submitted > 0 and reviewed >= submitted %}
+{% set s5 = export_state is not none and export_state.current %}
+{% if export_state is none %}{% set s5_label = "Excel、批改檔" %}
+{% elif export_state.current %}{% set s5_label = "已匯出 " ~ (export_state.at[5:16] | replace("T", " ")) %}
+{% else %}{% set s5_label = "匯出後有修改，請重新匯出" %}{% endif %}
+{% set ns_paper = namespace(ready=0, reading=0, batch=none) %}
+{% for b in paper_batches if not b.confirmed_at %}
+  {% if b.done + b.failed < b.pages %}{% set ns_paper.reading = ns_paper.reading + b.pages - b.done - b.failed %}
+  {% else %}{% set ns_paper.ready = ns_paper.ready + b.pages %}{% set ns_paper.batch = ns_paper.batch or b.id %}{% endif %}
+{% endfor %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{{ icon("book") }}{{ assignment.course_name or "未分類" }}{% if assignment.term %}・{{ assignment.term }}{% endif %}</p>
+    <h1>{{ assignment.title }}</h1>
+    <p class="muted small">{% if assignment.due_at %}{{ icon("calendar") }} 截止 {{ assignment.due_at }}・{% endif %}來源 {{ assignment.source_name }}</p>
+  </div>
+  <div class="actions">
+    <a class="button secondary" href="/assignments/{{ assignment.id }}/log">{{ icon("list") }}處理紀錄</a>
+    <a class="button secondary" href="#settings">{{ icon("pen") }}修改資訊</a>
+  </div>
+</div>
+{% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+
+{% if ns_paper.ready %}
+<div class="alert alert-warn next-up">{{ icon("camera") }}<span><b>紙本作業辨識好了：{{ ns_paper.ready }} 頁等你確認。</b>確認學生和文字後才會加進學生作業。</span>
+  <a class="button small-button" href="/assignments/{{ assignment.id }}/paper/{{ ns_paper.batch }}">{{ icon("arrow-right") }}去確認紙本</a></div>
+{% elif ns_paper.reading %}
+<p class="alert alert-warn">{{ icon("clock") }}<span>紙本作業辨識中，還有 {{ ns_paper.reading }} 頁。<a href="/assignments/{{ assignment.id }}#paper">看進度</a></span></p>
+{% endif %}
+{% if progress.active %}
+<p class="alert alert-run" data-grading-banner>{{ icon("sparkles") }}<span><span class="spinner" aria-hidden="true"></span><b>AI 評分中</b>：已完成 <b data-gp-finished>{{ progress.finished }}</b>／<span data-gp-total>{{ progress.total }}</span> 份<span data-gp-eta>{% if progress.eta %}，預估還要約 {{ progress.eta | duration }}{% endif %}</span>。<a href="#grading">看進度</a></span></p>
+{% endif %}
+
+{% set pending_review = triage_counts.values() | sum if triage else 0 %}
+<nav class="tabs" role="tablist" aria-label="作業頁" data-tabs>
+  <a role="tab" id="tab-overview" href="#overview" aria-controls="panel-overview" aria-selected="true">{{ icon("info") }}總覽</a>
+  <a role="tab" id="tab-students" href="#students" aria-controls="panel-students">{{ icon("users") }}學生作業<b>{{ n_students }}</b></a>
+  <a role="tab" id="tab-grading" href="#grading" aria-controls="panel-grading">{{ icon("sparkles") }}AI 評分{% if grading_active %}<b data-gp-tab>評分中</b>{% elif not rubric %}<b class="warn">先設定標準</b>{% endif %}</a>
+  <a role="tab" id="tab-review" href="#review" aria-controls="panel-review">{{ icon("clipboard") }}確認與匯出{% if pending_review %}<b>待確認 {{ pending_review }}</b>{% endif %}</a>
+  <a role="tab" id="tab-paper" href="#paper" aria-controls="panel-paper">{{ icon("camera") }}紙本作業{% if ns_paper.ready %}<b class="warn">待確認 {{ ns_paper.ready }}</b>{% elif ns_paper.reading %}<b>辨識中</b>{% endif %}</a>
+</nav>
+
+<div class="tab-panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" data-tab-panel="overview">
+<span id="overview"></span>
+<ol class="steps-bar" aria-label="批改流程">
+  {% set ns = namespace(now=false) %}
+  {% for done, title, sub, href in [
+       (s1, "學生名單", n_students ~ " 位學生", "#students"),
+       (s2, "評分標準", ((rubric or []) | length) ~ " 個項目" if s2 else "還沒設定", "/assignments/" ~ assignment.id ~ "/rubric"),
+       (s3, "AI 評分", graded_done ~ "／" ~ submitted ~ " 份" if submitted else "沒有已繳作業", "#grading"),
+       (s4, "助教確認", reviewed ~ "／" ~ submitted ~ " 份" ~ ("・未繳 " ~ (n_students - submitted) ~ " 位" if n_students > submitted else "") if submitted else "沒有已繳作業", "#review"),
+       (s5, "匯出成績", s5_label, "#review")] %}
+  {% set is_now = not done and not ns.now %}
+  {% if is_now %}{% set ns.now = true %}{% endif %}
+  <li class="{{ 'done' if done else ('now' if is_now else '') }}"{% if is_now %} aria-current="step"{% endif %}>
+    <span class="dot">{% if done %}{{ icon("check") }}{% else %}{{ loop.index }}{% endif %}</span>
+    <a href="{{ href }}"><b>{{ title }}</b><small>{{ sub }}</small></a>
+  </li>
+  {% endfor %}
+</ol>
+
+<div class="stats">
+  <div><strong>{{ n_students }}</strong><span>學生</span></div>
+  <div><strong>{{ submitted }}</strong><span>已繳</span></div>
+  <div><strong>{{ n_students - submitted }}</strong><span>未繳或其他</span></div>
+  <div><strong>{{ warnings }}</strong><span>需注意</span></div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ icon("info") }}作業概況</h2>
+    <span class="links-inline"><a href="/assignments/{{ assignment.id }}/log?only_warnings=true">{{ icon("alert") }}只看需注意的項目</a></span>
+  </div>
+  {% if kind_counts %}
+  <p>附件類型：
+    {% for k in kind_counts %}<span class="badge">{{ k.kind | kind_label }} {{ k.total }}</span> {% endfor %}
+  </p>
+  {% endif %}
+  {% for e in general_events if e.level != "info" %}
+  <p class="alert alert-warn">{{ icon("alert") }}<span>{{ e.message }}</span></p>
+  {% endfor %}
+  <details class="panel" id="settings">
+    <summary>{{ icon("pen") }}修改作業資訊（名稱、課程、學期、截止時間）</summary>
+    <form action="/assignments/{{ assignment.id }}/info" method="post" class="stack">
+      <div class="form-grid">
+        <label class="field wide"><span>作業名稱</span><input name="title" required maxlength="100" value="{{ assignment.title }}"></label>
+        <label class="field"><span>課程</span><input name="course_name" list="course-list" maxlength="100" value="{{ assignment.course_name or '' }}"></label>
+        <label class="field"><span>學期</span><input name="term" maxlength="20" value="{{ assignment.term or '' }}"></label>
+        <label class="field"><span>截止時間</span><input type="datetime-local" name="due_at" value="{{ (assignment.due_at or '')[:16] | replace(' ', 'T') if assignment.due_at and assignment.due_at[:4].isdigit() else '' }}"></label>
+      </div>
+      <datalist id="course-list">{% for c in courses %}<option value="{{ c }}">{% endfor %}</datalist>
+      <button type="submit">{{ icon("check") }}儲存</button>
+    </form>
+  </details>
+</section>
+
+<section class="card">
+  <h2>{{ icon("layers") }}批改工具</h2>
+  <div class="tools">
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/groups"><span class="tool-icon hue-3">{{ icon("layers") }}</span><span><b>錯誤分群</b><small>{% if inconsistencies %}{{ inconsistencies }} 處扣分不一致{% else %}同樣問題一起給評語{% endif %}</small></span></a>
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/similarity"><span class="tool-icon hue-5">{{ icon("copy") }}</span><span><b>相似作業</b><small>找出寫法高度相似的作業</small></span></a>
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/analysis"><span class="tool-icon hue-4">{{ icon("chart") }}</span><span><b>全班分析</b><small>分數分布、檢討簡報</small></span></a>
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/log"><span class="tool-icon hue-1">{{ icon("list") }}</span><span><b>處理紀錄</b><small>匯入、評分過程和需注意的項目</small></span></a>
+  </div>
+</section>
+
+<section class="card danger-zone">
+  <h2>{{ icon("trash") }}刪除這份作業</h2>
+  <p class="muted">會一併刪除伺服器上所有學生的檔案，無法復原。</p>
+  <form action="/assignments/{{ assignment.id }}/delete" method="post">
+    <button type="submit" class="danger">{{ icon("trash") }}刪除作業與學生檔案</button>
+  </form>
+</section>
+</div>
+
+<div class="tab-panel" id="panel-students" role="tabpanel" aria-labelledby="tab-students" data-tab-panel="students">
+<section class="card" id="students">
+  <h2>{{ icon("users") }}學生作業 <span class="badge">{{ n_students }} 位</span></h2>
+  <details class="panel"{% if not submissions %} open{% endif %}>
+    <summary>{{ icon("user-plus") }}新增學生</summary>
+    <form action="/assignments/{{ assignment.id }}/students" method="post" class="stack">
+      <label class="field"><span>每行「學號 姓名」<span class="hint">可加第三欄班級座號（紙本只寫座號時對照用）；可從 Excel 貼上</span></span>
+        <textarea name="roster" rows="5" required placeholder="410000001 王小明&#10;410000002 陳小華 I2B14"></textarea></label>
+      {% include "_roster_import.html" %}
+      <button type="submit">{{ icon("user-plus") }}加入名單</button>
+    </form>
+    <p class="muted small">補交或拍照的檔案：點學號進入學生頁，在「附件」上傳。</p>
+  </details>
+  <details class="panel" id="batch-upload">
+    <summary>{{ icon("upload") }}批次上傳學生作業（依檔名的學號對應）</summary>
+    <form action="/assignments/{{ assignment.id }}/files" method="post" enctype="multipart/form-data" class="upload" data-folder-paths>
+      <label class="dropzone compact">{{ icon("file") }}<b>選檔案</b><span class="muted small">可多選，也可以是 zip</span>
+        <input type="file" name="files" multiple></label>
+      <label class="dropzone compact">{{ icon("folder") }}<b>選資料夾</b><span class="muted small">每位學生一個子資料夾</span>
+        <input type="file" name="files" webkitdirectory multiple></label>
+      <button type="submit">{{ icon("upload") }}上傳並對應學生</button>
+      <label class="choice wide-choice"><input type="checkbox" name="to_paper" value="1">{{ icon("scan") }}
+        <span>檔名沒有學號的照片和 PDF，交給紙本辨識<small>AI 讀紙上寫的學號、班級座號或姓名，再到「紙本作業」確認；會呼叫 AI{% if ai.free_tier %}，目前是免費方案，請只用範例資料{% endif %}</small></span></label>
+    </form>
+    {% call help("怎麼對應學生") %}<ul>
+      <li>檔名或資料夾名稱裡有學號就歸給那位學生，例如 <code>410000001.sql</code>、<code>410000001_王小明/index.html</code>、<code>410000001.zip</code>；沒有學號時再找班級座號、姓名。</li>
+      <li>資料夾裡的子資料夾會保留（網頁的 css、圖片路徑不會斷）；對不到學生的 zip 會先解開再一個個比對，所以整包 TronClass 打包下載也可以。</li>
+      <li>手機拍的紙本照片檔名通常沒有學號：勾選「交給紙本辨識」就會改由 AI 讀紙上的學號，和「紙本作業」分頁上傳的一樣要確認後才加入。</li>
+      <li>對不到學生的檔案不會加入，上傳後會列出檔名。檔案是加進去，不會刪掉學生原本的檔案；學生狀態會改成已繳。</li>
+    </ul>{% endcall %}
+  </details>
+  <div class="table-scroll"><table>
+    <thead>
+      <tr><th>學號</th><th>姓名</th><th>狀態</th><th>附件</th><th>文字內容</th><th>AI 建議</th><th>信心</th><th>確認</th><th>需注意</th></tr>
+    </thead>
+    <tbody>
+      {% for s in submissions %}
+      <tr>
+        <td><a class="strong" href="/assignments/{{ assignment.id }}/submissions/{{ s.id }}">{{ s.account }}</a></td>
+        <td class="nowrap">{{ s.name }}{% if s.seat %} <span class="muted small">{{ s.seat }}</span>{% endif %}</td>
+        <td><span class="status status-{{ 'ok' if s.status == '已繳' else 'none' }}">{{ s.status }}</span></td>
+        <td>
+          {% if s.file_count %}{{ s.file_count }} 個
+            {% for kind in (s.kinds or "").split(",") if kind %}<span class="badge">{{ kind | kind_label }}</span>{% endfor %}
+          {% else %}—{% endif %}
+        </td>
+        <td>{% if s.content_length %}{{ s.content_length }} 字{% else %}—{% endif %}</td>
+        <td>
+          {% if s.grade_status == "done" %}{{ s.total_score | round(2) }}／{{ s.max_score | round(2) }}
+          {% elif s.grade_status %}<span class="badge grade-{{ s.grade_status }}" {% if s.grade_error %}title="{{ s.grade_error }}"{% endif %}>{{ status_labels[s.grade_status] }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td>{% if s.grade_status == "done" %}<span class="confidence-{{ s.confidence }}">{{ confidence_labels[s.confidence] }}</span>{% endif %}</td>
+        <td>{% if s.review_status %}<span class="badge review-{{ s.review_status }}">{{ review_labels[s.review_status] }}</span>
+          {{ s.review_total | round(2) }}{% elif triage.get(s.id) %}<span class="badge triage-{{ triage[s.id].triage }}"
+          title="{{ triage[s.id].reasons | join('；') }}">{{ triage_labels[triage[s.id].triage] }}</span>{% else %}—{% endif %}</td>
+        <td>{% if s.warning_count %}<span class="badge badge-warn">{{ s.warning_count }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+</div>
+
+<div class="tab-panel" id="panel-grading" role="tabpanel" aria-labelledby="tab-grading" data-tab-panel="grading">
+<section class="card" id="grading">
+  <h2>{{ icon("sparkles") }}AI 評分</h2>
+  {% set pg = progress %}
+  <div class="grade-progress{% if pg.active %} is-active{% endif %}" data-grade-progress
+       data-url="/assignments/{{ assignment.id }}/grading/status" data-base="/assignments/{{ assignment.id }}"
+       {% if pg.active %}data-active="1"{% else %}hidden{% endif %} aria-live="polite">
+    <div class="gp-head">
+      <span class="spinner" aria-hidden="true"></span><span class="gp-done-icon" aria-hidden="true">{{ icon("check-circle") }}</span>
+      <b class="gp-title" data-gp-title>AI 評分中</b>
+      <span class="gp-count">已完成 <b data-gp-finished>{{ pg.finished }}</b>／<span data-gp-total>{{ pg.total }}</span> 份</span>
+      <span class="muted small" data-gp-eta>{% if pg.eta %}預估還要約 {{ pg.eta | duration }}{% endif %}</span>
+    </div>
+    <svg class="progress gp-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="progressbar" aria-label="AI 評分進度"
+         aria-valuemin="0" aria-valuemax="{{ pg.total }}" aria-valuenow="{{ pg.finished }}" data-gp-svg>
+      <rect class="track" x="0" y="0" width="100" height="8" rx="4"/>
+      <rect class="reviewed" x="0" y="0" width="{{ ((progress.finished / progress.total * 100) if progress.total else 0) | round(1) }}" height="8" rx="4" data-gp-bar/>
+    </svg>
+    <ul class="gp-list" data-gp-list>
+      {% for r in pg.running %}<li class="gp-running"><span class="spinner small" aria-hidden="true"></span><span>正在評 <b>{{ r.account }} {{ r.name }}</b></span><span class="muted small">已 {{ r.elapsed | duration }}</span></li>{% endfor %}
+      {% for w in pg.waiting %}<li class="gp-wait">{{ icon("clock") }}<span><b>{{ w.account }} {{ w.name }}</b>：AI 服務忙碌，{{ w.wait | duration }}後自動重試</span></li>{% endfor %}
+      {% for r in pg.recent %}<li class="gp-{{ r.status }}">{{ icon("check" if r.status == "done" else "alert") }}<span><a href="/assignments/{{ assignment.id }}/submissions/{{ r.id }}">{{ r.account }} {{ r.name }}</a>
+        {% if r.status == "done" %}<b>{{ r.score | round(1) }}</b><span class="muted">／{{ r.max | round(1) }}</span>{% else %}<span class="muted">失敗：{{ r.error }}</span>{% endif %}</span>
+        {% if r.seconds is not none %}<span class="muted small">花了 {{ r.seconds | duration }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+    <template data-gp-icons><span data-i="done">{{ icon("check") }}</span><span data-i="failed">{{ icon("alert") }}</span><span data-i="wait">{{ icon("clock") }}</span></template>
+    <p class="muted small gp-note" data-gp-note>頁面會自動更新；可以先去其他分頁或關掉頁面，評分會在背景繼續。</p>
+    <p class="actions gp-finish" data-gp-finish hidden><a class="button" href="/assignments/{{ assignment.id }}?graded=1#review">{{ icon("arrow-right") }}去確認評分結果</a></p>
+  </div>
+  {% if demo_results %}
+  <p class="alert alert-warn">{{ icon("info") }}<span>教學範例：{{ demo_results }} 份的 AI 結果是預先寫好的，沒有呼叫 AI。按「開始 AI 評分」或學生頁的「重新評分」會改用目前設定的 AI 服務。</span></p>
+  {% endif %}
+  {% if ai.key_error %}
+  <p class="alert alert-error">{{ icon("alert") }}<span>{{ ai.key_error }} 請到 <a href="/settings">設定</a> 重新輸入 AI 金鑰。</span></p>
+  {% elif ai.demo %}
+  <p class="alert alert-warn">{{ icon("info") }}<span>示範模式：沒有設定 AI 金鑰，分數和評語都是假的，只用來展示流程。</span></p>
+  {% elif ai.free_tier %}
+  {% if ai.shared %}<p class="alert alert-warn">{{ icon("shield") }}<span>目前使用免費方案（{{ ai.primary.spec.label }}）：服務商可能用資料改善模型，請只用範例資料。</span></p>
+  {% else %}<p class="alert alert-warn">{{ icon("shield") }}<span>{{ ai.primary.spec.label }} 有免費方案：如果你的金鑰是免費方案，服務商可能用資料改善模型，真實學生作業請用付費方案。</span></p>{% endif %}
+  {% endif %}
+  <ul class="meta-chips" aria-label="AI 服務">
+    <li title="模型 {{ ai.primary.model }}{% if ai.primary.text_model %}；沒有圖片的作業用 {{ ai.primary.text_model }}{% endif %}">{{ icon("sparkles") }}<span class="muted">AI 服務</span><b>{{ ai.primary.spec.label }}（{{ ai.primary.model }}）</b></li>
+    {% if ai.fallbacks %}<li title="{% for p in ai.fallbacks %}{{ p.spec.label }}：{{ p.model }}{% if not loop.last %}；{% endif %}{% endfor %}">{{ icon("refresh") }}<span class="muted">額度用完改用</span><b>{{ ai.fallbacks | map(attribute="spec.label") | join(" → ") }}</b></li>{% endif %}
+    {% if ai.shared and not ai.demo %}<li title="系統共用金鑰每人每天 {{ ai.limit }} 次">{{ icon("clock") }}<span class="muted">今天用量</span><b>{{ ai.usage }}／{{ ai.limit }} 次</b></li>{% endif %}
+    {% if ai.choice %}<li>{{ icon("check") }}<span class="muted">這份作業指定</span></li>{% endif %}
+    <li class="chip-link"><a href="/settings">{{ icon("key") }}{% if ai_keys %}管理金鑰{% else %}改用自己的金鑰{% endif %}</a></li>
+  </ul>
+  <details class="note-edit"{% if ai.choice %} open{% endif %}>
+    <summary>{{ icon("sparkles") }}這份作業用哪個 AI／換模型</summary>
+    <form action="/assignments/{{ assignment.id }}/ai" method="post" class="ai-choice" autocomplete="off">
+      <div class="field">
+        <label for="ai_choice">AI 金鑰</label>
+        <select id="ai_choice" name="ai_choice">
+          <option value="">依設定頁{% if ai_keys %}（預設 {{ ai_specs[ai_keys[0].provider].label }} {{ ai_keys[0].key_hint }}）{% else %}（系統共用金鑰）{% endif %}</option>
+          {% for key in ai_keys %}<option value="key:{{ key.id }}" {% if ai.choice == "key:" ~ key.id %}selected{% endif %}>{{ ai_specs[key.provider].label }} {{ key.key_hint }}（{{ key.model or ai_specs[key.provider].default_model }}）</option>{% endfor %}
+          {% if ai_keys %}<option value="shared" {% if ai.choice == "shared" %}selected{% endif %}>系統共用金鑰（免費，只限範例資料）</option>{% endif %}
+        </select>
+      </div>
+      {% if ai_keys %}
+      <div class="field">
+        <label for="ai_model">模型（留空用金鑰的模型）</label>
+        <input id="ai_model" name="ai_model" value="{{ assignment.ai_model or '' }}" list="ai_models" placeholder="{{ ai.primary.model }}">
+        <datalist id="ai_models">{% for provider, choices in model_choices.items() %}{% for value, label in choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}{% endfor %}</datalist>
+      </div>
+      <label class="check confirm-shared"><input type="checkbox" name="confirm_sample" value="1"{% if ai.choice == "shared" %} checked{% endif %}> 這份作業只有範例或虛構資料（選系統共用金鑰時必勾；免費服務商可能拿資料改善模型）</label>
+      {% endif %}
+      <div class="actions"><button type="submit" class="secondary">{{ icon("check") }}套用到這份作業</button></div>
+    </form>
+  </details>
+  {% call help() %}<ul>
+    <li>內容和評分標準都沒變的作業會沿用上次結果，不會重複呼叫 AI。</li>
+    <li>滑鼠停在上面的標籤上可以看到用的是哪個模型。</li>
+  </ul>{% endcall %}
+  {% include "_quota.html" %}
+
+  <div class="subtle-box">
+  <div class="card-head"><h3>{{ icon("clipboard") }} 評分標準</h3>
+    <a class="button secondary" href="/assignments/{{ assignment.id }}/rubric">{{ icon("pen") }}{% if rubric %}修改{% else %}設定評分標準{% endif %}</a></div>
+  {% if rubric %}
+  <ol class="rubric">
+    {% for item in rubric %}<li>{{ item.title }}（{{ item.max_points | round(2) }} 分）{% if item.criteria %}<span class="muted">：{{ item.criteria }}</span>{% endif %}</li>{% endfor %}
+  </ol>
+  <p class="muted">滿分 {{ rubric_total | round(2) }} 分{% if assignment.hint_feedback %}・評語用提示模式（不寫出正確答案）{% endif %}</p>
+  {% else %}
+  <p class="muted">還沒設定評分標準{% if assignment.rubric_text %}（設定頁可參考 TronClass 的 Rubric）{% endif %}。</p>
+  {% endif %}
+  </div>
+
+  {% if grade_counts %}
+  <p class="gp-badges"{% if progress.active %} hidden{% endif %}>
+    {% for status, label in status_labels.items() if grade_counts.get(status) %}
+    <span class="badge grade-{{ status }}">{{ label }} {{ grade_counts[status] }}</span>
+    {% endfor %}
+  </p>
+  {% endif %}
+  {% if timing.timed %}
+  {% set remaining = grade_counts.get("queued", 0) + grade_counts.get("running", 0) %}
+  <p class="muted small timing">{{ icon("clock") }}<span>AI 評分花的時間：平均每份 {{ timing.average | duration }}，{{ timing.timed }} 份合計 {{ timing.total | duration }}{% if remaining %}；還有 {{ remaining }} 份，預估約 {{ (timing.average * remaining) | duration }}{% endif %}。</span></p>
+  {% endif %}
+  <form action="/assignments/{{ assignment.id }}/grade" method="post" class="actions">
+    <button type="submit" {% if not rubric or progress.active %}disabled{% endif %} data-gp-start>{{ icon("sparkles") }}{% if progress.active %}評分中…{% else %}開始 AI 評分{% endif %}</button>
+  </form>
+</section>
+</div>
+
+<div class="tab-panel" id="panel-review" role="tabpanel" aria-labelledby="tab-review" data-tab-panel="review">
+<section class="card" id="review">
+  <h2>{{ icon("clipboard") }}助教確認與匯出</h2>
+  <p>已確認 <strong>{{ reviewed }}</strong>／{{ submitted }} 份已繳{% if n_students > submitted %}<span class="muted small">（未繳 {{ n_students - submitted }} 位不用確認，匯出 Excel 會標「未繳」）</span>{% endif %}
+    {% for status, label in review_labels.items() if review_counts.get(status) %}
+    <span class="badge review-{{ status }}">{{ label }} {{ review_counts[status] }}</span>
+    {% endfor %}</p>
+  {% if triage %}
+  <p>待確認：<span class="badge triage-check">{{ triage_labels.check }} {{ triage_counts.check }}</span>
+    <span class="badge triage-pass">{{ triage_labels.pass }} {{ triage_counts.pass }}</span>
+</p>
+  {% if triage_counts.pass %}
+  <form action="/assignments/{{ assignment.id }}/triage/accept" method="post" class="actions">
+    <button type="submit" class="secondary" title="AI 信心高、沒有異常的作業">{{ icon("check") }}接受全部 {{ triage_counts.pass }} 份「建議直接通過」的 AI 建議</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% if triage_stats.pass.reviewed %}
+  {% call help("分流準確度") %}<p>建議直接通過的 {{ triage_stats.pass.reviewed }} 份中，助教改了分數 {{ triage_stats.pass.changed }} 份；優先人工檢查的 {{ triage_stats.check.reviewed }} 份中改了 {{ triage_stats.check.changed }} 份。</p>{% endcall %}
+  {% endif %}
+  <div class="tools">
+    {% if next_pending %}<a class="tool-tile primary" href="/assignments/{{ assignment.id }}/submissions/{{ next_pending }}"><span class="tool-icon">{{ icon("arrow-right") }}</span><span><b>逐份確認</b><small>從下一份待確認開始</small></span></a>{% endif %}
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/groups"><span class="tool-icon hue-3">{{ icon("layers") }}</span><span><b>錯誤分群</b><small>{% if inconsistencies %}{{ inconsistencies }} 處扣分不一致{% else %}同樣問題一起給評語{% endif %}</small></span></a>
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/similarity"><span class="tool-icon hue-5">{{ icon("copy") }}</span><span><b>相似作業</b><small>找出寫法高度相似的作業</small></span></a>
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/analysis"><span class="tool-icon hue-4">{{ icon("chart") }}</span><span><b>全班分析</b><small>分數分布、檢討簡報</small></span></a>
+    <a class="tool-tile" href="/assignments/{{ assignment.id }}/export.xlsx"><span class="tool-icon hue-1">{{ icon("sheet") }}</span><span><b>匯出成績 Excel</b><small>{% if export_state and export_state.current %}已匯出 {{ export_state.at[5:16] | replace("T", " ") }}{% elif export_state %}匯出後有修改分數，請重新匯出{% else %}只含助教確認過的分數{% endif %}</small></span></a>
+  </div>
+  <form class="actions" method="get" action="/assignments/{{ assignment.id }}/annotated.zip">
+    <label class="field"><span>下載全班批改檔<span class="hint">{% if annotated_count %}{{ annotated_count }} 位學生有逐行註解或畫記{% else %}目前沒有學生有逐行註解或畫記，不用下載；交成績請用「匯出成績 Excel」{% endif %}</span></span>
+      <select name="format"{% if not annotated_count %} disabled{% endif %}><option value="pdf">PDF</option><option value="source">原檔加註解</option><option value="both">兩種都要</option></select>
+    </label>
+    <button type="submit" class="secondary"{% if not annotated_count %} disabled{% endif %}>{{ icon("download") }}下載 zip</button>
+  </form>
+  {% call help("怎麼交回 TronClass") %}<p>每位學生的檔名是「學號_姓名_批改」。TronClass 沒有批次上傳，要在每位學生的批改頁按「新增批改附件」上傳。</p>{% endcall %}
+</section>
+</div>
+
+<div class="tab-panel" id="panel-paper" role="tabpanel" aria-labelledby="tab-paper" data-tab-panel="paper">
+<section class="card" id="paper">
+  <h2>{{ icon("camera") }}紙本作業</h2>
+  {% if not submissions %}<p class="alert alert-warn">{{ icon("info") }}<span>還沒有學生名單：AI 要用名單對照學號，請先在下方新增學生。</span></p>{% endif %}
+  <p class="muted">上傳掃描的 PDF 或手機照片，AI 逐頁讀出學號和手寫內容；助教確認後才會加進學生作業。</p>
+  {% call help("拍照建議") %}<ul>
+    <li>請學生在每一頁寫學號或班級座號；只寫一頁時，系統會依拍攝順序和題號判斷另一頁是誰的。</li>
+    <li>用掃描 App（例如 Microsoft Lens）拍效果較好。</li>
+    <li>一次最多 200 頁、合計 {{ max_upload_mb }} MB。</li>
+  </ul>{% endcall %}
+  {% if ai.free_tier %}<p class="alert alert-warn">{{ icon("shield") }}<span>{% if ai.shared %}目前使用免費方案：請只上傳範例，不要上傳真實學生的紙本作業。{% else %}{{ ai.primary.spec.label }} 有免費方案：如果你的金鑰是免費方案，請不要上傳真實學生的紙本作業。{% endif %}</span></p>{% endif %}
+  <form action="/assignments/{{ assignment.id }}/paper" method="post" enctype="multipart/form-data" class="upload">
+    <label class="dropzone compact">{{ icon("upload") }}<b>選檔案</b><span class="muted small">PDF 或圖片，可多選</span>
+      <input type="file" name="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff" multiple></label>
+    <label class="dropzone compact">{{ icon("camera") }}<b>用手機拍照</b><span class="muted small">直接開相機</span>
+      <input type="file" name="files" accept="image/*" capture="environment" multiple></label>
+    <button type="submit">{{ icon("scan") }}上傳並辨識</button>
+  </form>
+  {% if paper_batches %}
+  <div class="table-scroll"><table>
+    <thead><tr><th>上傳時間</th><th>檔案</th><th>頁數</th><th>辨識</th><th>狀態</th></tr></thead>
+    <tbody>
+      {% for b in paper_batches %}
+      <tr>
+        <td><a href="/assignments/{{ assignment.id }}/paper/{{ b.id }}">{{ b.created_at[:16] | replace("T", " ") }}</a></td>
+        <td>{{ b.source_name }}</td>
+        <td>{{ b.pages }}</td>
+        <td>完成 {{ b.done }}{% if b.failed %}・失敗 {{ b.failed }}{% endif %}{% if b.timed %}<span class="muted small">・花了 {{ b.seconds | duration }}</span>{% endif %}</td>
+        <td>{% if b.confirmed_at %}已加入作業{% elif b.done + b.failed < b.pages %}辨識中{% else %}<a class="button small-button" href="/assignments/{{ assignment.id }}/paper/{{ b.id }}">{{ icon("arrow-right") }}去確認</a>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</section>
+</div>
+
+<script src="{{ asset('js/upload.js') }}" defer></script>
+{% endblock %}

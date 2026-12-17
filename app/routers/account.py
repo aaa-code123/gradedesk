@@ -132,6 +132,7 @@ def _settings_page(request: Request, user, *, error: str | None = None, message:
             "error": error,
             "message": message,
             "form": form or {},
+            "min_password": auth.MIN_PASSWORD_LENGTH,
         },
         status_code=status_code,
     )
@@ -222,6 +223,34 @@ def delete_one_key(request: Request, key_id: int, user=Depends(require_user)):
 def delete_settings(request: Request, user=Depends(require_user)):
     user_keys.delete_settings(get_db(request), user["id"])
     return RedirectResponse(f"/settings?{urlencode({'message': '已刪除你所有的金鑰，改用系統共用金鑰。'})}", status_code=303)
+
+
+# ── 修改密碼 ─────────────────────────────────────────────────
+
+@router.post("/settings/password")
+def change_password(
+    request: Request,
+    current_password: str = Form(""),
+    new_password: str = Form(""),
+    new_password_again: str = Form(""),
+    user=Depends(require_user),
+):
+    """改密碼要先輸入目前的密碼；猜錯和登入失敗一起計次。改好後其他裝置的登入會被登出。"""
+    throttle: auth.LoginThrottle = request.app.state.login_throttle
+    keys = (f"user:{user['username'].lower()}", _client_key(request))
+    if throttle.blocked(*keys):
+        return _settings_page(request, user, error="密碼輸入錯誤太多次，請 10 分鐘後再試。", status_code=429)
+    if new_password != new_password_again:
+        return _settings_page(request, user, error="兩次輸入的新密碼不一樣。", status_code=400)
+    try:
+        auth.change_password(get_db(request), user["id"], current_password, new_password,
+                             keep_token=request.cookies.get(config.SESSION_COOKIE))
+    except auth.AuthError as error:
+        if "目前的密碼" in str(error):
+            throttle.record_failure(*keys)
+        return _settings_page(request, user, error=str(error), status_code=400)
+    message = "已修改密碼，其他裝置上的登入都已登出。"
+    return RedirectResponse(f"/settings?{urlencode({'message': message})}#password", status_code=303)
 
 
 # ── 外觀：主題配色、字級 ───────────────────────────────────────

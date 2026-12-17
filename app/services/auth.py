@@ -48,12 +48,16 @@ def verify_password(password: str, stored: str) -> bool:
 _DUMMY_HASH = hash_password(secrets.token_hex(8))
 
 
+def check_password_rules(password: str) -> None:
+    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+        raise AuthError(f"密碼要 {MIN_PASSWORD_LENGTH}～{MAX_PASSWORD_LENGTH} 個字元")
+
+
 def create_user(db: Database, username: str, password: str) -> int:
     username = username.strip()
     if not USERNAME_PATTERN.match(username):
         raise AuthError("帳號要 3～32 個字元，只能用英文字母、數字和 _ . -")
-    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
-        raise AuthError(f"密碼要 {MIN_PASSWORD_LENGTH}～{MAX_PASSWORD_LENGTH} 個字元")
+    check_password_rules(password)
     try:
         with db.connect() as conn:
             user_id = conn.execute(
@@ -75,6 +79,35 @@ def authenticate(db: Database, username: str, password: str) -> sqlite3.Row | No
         verify_password(password, _DUMMY_HASH)
         return None
     return user if verify_password(password, user["password_hash"]) else None
+
+
+def set_password(db: Database, user_id: int, password: str, keep_token: str | None = None) -> None:
+    """換成新密碼，並登出這個帳號在其他地方的登入（keep_token 那一個保留，通常是目前這台）。"""
+    check_password_rules(password)
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), user_id))
+        conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                     (user_id, _token_hash(keep_token) if keep_token else ""))
+
+
+def change_password(db: Database, user_id: int, current: str, new: str, keep_token: str | None = None) -> None:
+    """使用者自己改密碼：要先輸入目前的密碼。"""
+    with db.connect() as conn:
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None or not verify_password(current, row["password_hash"]):
+        raise AuthError("目前的密碼不正確。")
+    if current == new:
+        raise AuthError("新密碼和目前的密碼一樣。")
+    set_password(db, user_id, new, keep_token)
+
+
+def reset_password(db: Database, username: str, password: str) -> None:
+    """管理指令用：忘記密碼時直接設定新密碼，並登出這個帳號所有的登入。"""
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE username = ?", (username.strip(),)).fetchone()
+    if row is None:
+        raise AuthError(f"找不到帳號 {username.strip()}")
+    set_password(db, row["id"], password)
 
 
 def _token_hash(token: str) -> str:

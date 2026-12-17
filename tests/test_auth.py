@@ -167,3 +167,52 @@ def test_users_only_see_their_own_assignments(app, client):
         assert other.post(f"{location}/delete").status_code == 404
     assert client.get(location).status_code == 200
     assert f"href=\"{location}\"" in client.get("/").text
+
+
+# ── 修改密碼、重設密碼 ──────────────────────────────────────
+
+def test_change_password_logs_out_other_devices(app, client):
+    other = TestClient(app)
+    assert _login(other, "assistant").status_code == 303
+    assert other.get("/settings", follow_redirects=False).status_code == 200
+    page = client.get("/settings").text
+    assert "修改密碼" in page and "assistant" in page
+
+    def change(current, new, again=None):
+        return client.post("/settings/password", data={"current_password": current, "new_password": new,
+                                                       "new_password_again": again or new}, follow_redirects=False)
+
+    assert "目前的密碼不正確" in change("wrong-pass-1", "new-pass-123").text
+    assert "兩次輸入的新密碼不一樣" in change(PASSWORD, "new-pass-123", "new-pass-124").text
+    assert "8～128" in change(PASSWORD, "short").text
+    assert "和目前的密碼一樣" in change(PASSWORD, PASSWORD).text
+    response = change(PASSWORD, "new-pass-123")
+    assert response.status_code == 303 and "#password" in response.headers["location"]
+    assert client.get("/settings", follow_redirects=False).status_code == 200      # 這台保持登入
+    assert other.get("/settings", follow_redirects=False).status_code == 303       # 其他裝置被登出
+    assert _login(other, "assistant").status_code == 400
+    assert _login(other, "assistant", "new-pass-123").status_code == 303
+
+
+def test_change_password_wrong_current_is_throttled(client):
+    for _ in range(config.LOGIN_MAX_FAILURES):
+        client.post("/settings/password", data={"current_password": "wrong-pass-1", "new_password": "new-pass-123",
+                                                "new_password_again": "new-pass-123"})
+    response = client.post("/settings/password", data={"current_password": PASSWORD, "new_password": "new-pass-123",
+                                                       "new_password_again": "new-pass-123"})
+    assert response.status_code == 429
+
+
+def test_reset_password_command(app, client, data_dir, monkeypatch, capsys):
+    from app import reset_password
+    monkeypatch.setattr(config, "DATA_DIR", data_dir)
+    assert reset_password.main([]) == 1
+    assert "assistant" in capsys.readouterr().out
+    assert reset_password.main(["nobody"], ask=lambda _: "new-pass-123") == 1
+    answers = iter(["new-pass-123", "new-pass-999"])
+    assert reset_password.main(["assistant"], ask=lambda _: next(answers)) == 1
+    assert "不一樣" in capsys.readouterr().out
+    assert reset_password.main(["assistant"], ask=lambda _: "new-pass-123") == 0
+    assert client.get("/settings", follow_redirects=False).status_code == 303      # 所有登入都登出
+    assert _login(client, "assistant").status_code == 400
+    assert _login(client, "assistant", "new-pass-123").status_code == 303

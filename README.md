@@ -4,9 +4,9 @@
 
 匯入 TronClass 打包下載的作業，依評分標準由 AI 提供建議分數和評語，助教確認後匯出成績。完整規劃見 [PLAN.md](PLAN.md)。
 
-**線上試用**（註冊就能用，會自動載入教學範例；只放虛構資料，AI 評分是示範模式）：
-- 展示站（AWS）：https://52-65-229-90.sslip.io ：資料會保留，不會休眠。
-- 試用站（Render）：https://gradedesk-trial.onrender.com ：資料不保留，15 分鐘沒人用會休眠、下次開要等約 1 分鐘。
+**線上網址**：
+- 正式站（AWS）：https://52-65-229-90.sslip.io ：資料會保留、不會休眠；AI 評分用自己在設定頁存的金鑰。首頁可按「載入教學範例」。
+- 試用站（Render）：https://gradedesk-trial.onrender.com ：註冊就自動載入教學範例，AI 評分是示範模式；只放虛構資料，資料不保留，15 分鐘沒人用會休眠、下次開要等約 1 分鐘。
 
 > 目前進度：**第 4 階段（特色功能）完成**：帳號登入 → 匯入 TronClass 打包下載的 zip（或上傳紙本作業掃描檔）→ 設定評分標準（可讓 AI 草擬）→ AI 逐項給建議分數、評語、問題標籤和信心程度 → 信心分流、錯誤分群、整群評語 → 助教逐份確認或修改（留修改紀錄）→ 匯出成績 Excel、全班分析與檢討簡報。下一步是第 5 階段驗證。
 
@@ -34,6 +34,8 @@ uvicorn app.main:create_app --factory --reload
 開啟 http://localhost:8000 ，先註冊帳號（第一個帳號會接手加入帳號功能前匯入的作業）。每個帳號只看得到自己匯入的作業。
 
 - **版面**：左側選單依課程（課程名稱＋學期）分組列出所有作業，手機版收成上方「選單」按鈕。首頁「我的課程」用卡片顯示每份作業的進度（學生數、已繳、AI 已評、助教已確認）。
+- **設定 → 修改密碼**：輸入目前的密碼和兩次新密碼（至少 8 個字元）。改好後這個帳號在其他裝置上的登入都會被登出，正在用的這台保持登入；目前的密碼打錯和登入失敗一起計次，錯太多次要等 10 分鐘。
+- **忘記密碼**（網站沒有寄信功能，由管理主機的人重設）：本機 `python -m app.reset_password 帳號`，Docker 主機 `sudo docker exec -it gradedesk python -m app.reset_password 帳號`；新密碼輸入時畫面不顯示，重設後所有裝置的登入都會被登出。不加帳號會列出所有帳號。
 - **設定 → 外觀**：9 種主題配色（靛藍、海洋、森林、暖陽、櫻花、莓果、石墨，以及深色的夜間、深夜紫）和 3 種文字大小（小、中、大），選了立即套用，存在這台瀏覽器的 cookie（換電腦或瀏覽器要重選）。
 - **課程**：首頁「新增課程」可以先建立還沒有作業的課程（課程名稱＋學期），課程裡的「新增作業」會自動帶入課程和學期。每門課的「管理」可以改名稱、學期（底下的作業一起移過去）、刪除課程；有作業的課程要勾選「連同作業和學生檔案一起刪除」才能刪（例如看完教學範例整門刪掉）。匯入 TronClass 打包下載時課程會從檔案讀出來。
   - **課程學生名單**：新增課程時可以直接貼學生名單（每行「學號 姓名」，可加第三欄班級座號），之後也能從「管理 → 學生名單」修改，可選擇同時補進這門課現有的作業（只加學生、更新班級座號，不刪學生，成績和檔案都保留）。在這門課手動建立作業時名單留空就整份帶入；有貼名單或從 TronClass 匯入時，只從課程名單補上班級座號（紙本作業用它對照學生）。
@@ -116,7 +118,7 @@ docker run -p 8000:8000 -v gradedesk-data:/data -e SECRET_KEY=換成一串長亂
 
 Render 免費方案 15 分鐘沒人用會休眠（下次開要等約 1 分鐘），硬碟不保留，重新部署或休眠後帳號和資料會清空，只適合試用。**真實學生資料只在本機處理，不要上傳到試用站。**
 
-**展示站（AWS Lightsail）**：https://52-65-229-90.sslip.io 。AWS 一般帳號的 Free plan（新帳號 US$100 抵用金、最長 6 個月，用完或到期帳號停用，不會扣款；只能用雪梨區域）。
+**正式站（AWS Lightsail）**：https://52-65-229-90.sslip.io 。不開試用模式（沒有試用站橫幅、不自動載入範例、AI 用使用者自己的金鑰）。AWS 一般帳號的 Free plan（新帳號 US$100 抵用金、最長 6 個月，用完或到期帳號停用，不會扣款；只能用雪梨區域）。
 
 1. 帳號：自己註冊 AWS（選 Free plan），先在 Billing → Budgets 用「每月成本預算」範本設 US$10 的 email 提醒。
 2. 主機：Lightsail → 建立執行個體，雪梨、Linux 作業系統 → Ubuntu 24.04 LTS、雙堆疊、1 GB 記憶體（約 US$7／月，從抵用金扣），啟動指令碼裝 Docker、git 並加 2GB swap：
@@ -138,7 +140,7 @@ Render 免費方案 15 分鐘沒人用會休眠（下次開要等約 1 分鐘）
    sudo docker build -t gradedesk .
    sudo mkdir -p /etc/gradedesk
    echo "SECRET_KEY=$(openssl rand -hex 32)" | sudo tee /etc/gradedesk/env > /dev/null
-   printf 'TRIAL_MODE=1\nAI_PROVIDER=fake\nCOOKIE_SECURE=1\n' | sudo tee -a /etc/gradedesk/env > /dev/null
+   echo 'COOKIE_SECURE=1' | sudo tee -a /etc/gradedesk/env > /dev/null
    sudo chmod 600 /etc/gradedesk/env
    sudo docker network create web
    sudo docker run -d --name gradedesk --restart unless-stopped --network web -v gradedesk-data:/data --env-file /etc/gradedesk/env gradedesk
@@ -152,7 +154,7 @@ Render 免費方案 15 分鐘沒人用會休眠（下次開要等約 1 分鐘）
    sudo docker rm -f gradedesk && sudo docker run -d --name gradedesk --restart unless-stopped --network web -v gradedesk-data:/data --env-file /etc/gradedesk/env gradedesk
    ```
 
-`SECRET_KEY` 只存在主機的 `/etc/gradedesk/env`（加密使用者存的 AI 金鑰），不要刪，換掉的話已存的金鑰就解不開。要限制註冊時在這個檔加一行 `SIGNUP_CODE=邀請碼`，再用第 5 步的第二行重新啟動。
+`SECRET_KEY` 只存在主機的 `/etc/gradedesk/env`（加密使用者存的 AI 金鑰），不要刪，換掉的話已存的金鑰就解不開。使用者忘記密碼時：`sudo docker exec -it gradedesk python -m app.reset_password 帳號`。要限制註冊時在這個檔加一行 `SIGNUP_CODE=邀請碼`，再用第 5 步的第二行重新啟動。
 
 ## AI 設定
 

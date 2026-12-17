@@ -2,8 +2,8 @@
 {% block title %}設定｜{{ brand.name }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><p class="eyebrow">設定</p><h1>外觀與 AI 金鑰</h1>
-    <p class="muted">外觀設定存在這台瀏覽器；AI 金鑰存在你的帳號。</p></div>
+  <div><p class="eyebrow">設定</p><h1>外觀、AI 金鑰與密碼</h1>
+    <p class="muted">外觀設定存在這台瀏覽器；AI 金鑰和密碼存在你的帳號。</p></div>
 </div>
 {% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
 {% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
@@ -111,5 +111,19 @@
     <button type="submit">{{ icon("check") }}測試並儲存</button>
   </form>
   <p class="muted small">{{ icon("shield") }} 真實學生作業建議用付費方案（例如 Claude Haiku 5.5），付費 API 預設不拿資料訓練模型。</p>
+</section>
+
+<section class="card" id="password">
+  <h2>{{ icon("key") }}修改密碼</h2>
+  <p class="muted">帳號 <strong>{{ request.state.user.username }}</strong>。改好後其他裝置上的登入會被登出，這台保持登入。忘記密碼請找管理主機的人重設。</p>
+  <form action="/settings/password" method="post" class="stack" autocomplete="off">
+    <label for="current_password">目前的密碼</label>
+    <input id="current_password" name="current_password" type="password" required autocomplete="current-password">
+    <label for="new_password">新密碼（至少 {{ min_password }} 個字元）</label>
+    <input id="new_password" name="new_password" type="password" required minlength="{{ min_password }}" maxlength="128" autocomplete="new-password">
+    <label for="new_password_again">再輸入一次新密碼</label>
+    <input id="new_password_again" name="new_password_again" type="password" required minlength="{{ min_password }}" maxlength="128" autocomplete="new-password">
+    <button type="submit">{{ icon("check") }}修改密碼</button>
+  </form>
 </section>
 {% endblock %}

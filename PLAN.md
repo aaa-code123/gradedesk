@@ -279,12 +279,16 @@
 - **平台**：Azure for Students 學生驗證沒有通過（2026-12-18），改成兩個：Render 免費方案當給人試用的試用站；AWS 一般帳號（Free plan）當正式展示站（資料可保留）。Render 免費方案（15 分鐘沒人用就休眠，休眠後資料清空，啟動時自動載入範例）。Hugging Face Spaces 2026 年起免費帳號常不能跑 Docker，Koyeb、Fly.io 要信用卡，PythonAnywhere 免費版不支援 FastAPI，都不用。
 - **程式碼**：放公開 GitHub repo。`.gitignore` 已排除真實學生資料資料夾、`eval_data/`、`.env`、`instance/`（2026-12-17 用暫存 repo 驗證過）。
 
-**待做（部署階段）**：1～3 已完成（4.35），4 進行中，接著 5：
+**試用站已上線**：https://gradedesk-trial.onrender.com （2026-12-18，程式碼 https://github.com/aaa-code123/gradedesk ，推到 main 會自動重新部署）。
+
+**展示站已上線**：https://52-65-229-90.sslip.io （2026-12-18，AWS Lightsail 雪梨，Ubuntu 24.04、1 GB，Docker＋Caddy 自動 HTTPS，資料在 Docker volume 會保留；步驟見 README「部署」）。
+
+**部署階段待做**：1～5 都已完成：
 1. Dockerfile、`.dockerignore`（只放程式碼）、`requirements.txt`，本機用 Docker 建置並實際跑一次。映像要裝 `libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui`（`--no-install-recommends`），測試映像 822MB；Render 免費版 512MB 記憶體轉檔可能不夠，失敗時會退回提示。批改檔 PDF 要中文字型，映像另外裝 `fonts-noto-cjk`（約 50MB）。
 2. 展示版設定：啟動時自動載入範例作業、首頁提示「只能上傳虛構資料」、雲端設定（`SECRET_KEY`、`COOKIE_SECURE`、共用額度上限、反向代理標頭）。
 3. 一鍵啟動：本機 `啟動.bat`（雙擊啟動並開瀏覽器）；雲端 `render.yaml` 加 README 的「Deploy to Render」按鈕。
 4. 公開前檢查：掃描金鑰、列出會上傳的檔案清單給使用者確認後才推 GitHub、建立雲端服務（帳號由使用者自己註冊和連結）。
-5. AWS Free plan：使用者自己註冊帳號；設預算提醒，再建立 Docker 執行環境、永久保存 `/data`、HTTPS 和環境變數。
+5. AWS Free plan：使用者自己註冊帳號（Free plan 只能用雪梨區域）；設 US$10 預算提醒；Lightsail 1 GB 主機＋靜態 IP＋防火牆 443；Docker 跑 GradeDesk、Caddy 用 sslip.io 網域自動申請憑證。
 
 **資料庫**：繼續用 SQLite，理由見第 6 節。部署時注意：資料庫檔和上傳檔案要放在會保留的位置（Azure 的 `/home`、Render 付費版的永久硬碟）；只開一個執行個體（背景評分和 SQLite 都假設只有一個）；Azure 的 `/home` 是網路磁碟，不開 WAL 模式。要多台同時執行，或 Render 免費版要保留資料時，才改用 PostgreSQL 加物件儲存放上傳檔。
 
@@ -328,6 +332,7 @@
 | 4.33 提示訊息重新整理不再出現（完成，2026-12-18） | 使用者回報「還沒有任何逐行註解」警告重新整理也不會消失：訊息放在網址的 ?error= 裡，重新整理會再顯示。改成：所有頁面顯示訊息後用 history.replaceState 把 message／error／prev 從網址拿掉；確認與匯出的「下載全班批改檔」顯示有幾位學生有註解，沒有時下載按鈕停用並說明交成績請用匯出 Excel。瀏覽器實測：轉回作業頁時顯示一次、網址立即變乾淨、重新整理後不再出現。另修：停用的次要按鈕原本套用主色底，字和底同色看不見，改成白底灰字灰框 |
 | 4.34 匯出成績後第 5 步打勾（完成，2026-12-18） | 使用者問匯出後第 5 步要不要打勾。匯出 Excel 時記下時間（grades_exported_at）和當下助教確認結果的指紋（每位的確認狀態、總分、確認時間）；指紋沒變就打勾並顯示「已匯出 月-日 時:分」，之後有確認、改分或取消確認就顯示「匯出後有修改，請重新匯出」，匯出成績卡片也同步顯示。注意：assignments 原本就有 exported_at（TronClass 匯出作業的時間），新欄位另取名避免撞名；開發中途短暫加過一個沒用到的 exported_hash 欄位，已確認沒有寫入資料。新增 1 個測試 |
 | 4.35 試用模式＋部署檔案（完成，2026-12-18） | 為 Render 試用站準備：`TRIAL_MODE=1` 時每頁上方提示只放虛構資料、AI 預設示範模式，註冊後自動載入教學範例，上傳上限預設 50MB（`MAX_UPLOAD_MB` 可改）；`SECRET_KEY` 不是 Fernet 格式時自動用 SHA-256 導出加密金鑰。新增 `requirements.txt`、`requirements-dev.txt`、`Dockerfile`（python:3.12-slim、中文字型、非 root、資料在 /data、可選 LibreOffice）、`.dockerignore`（只放 app/）、`render.yaml`、`啟動.bat`。本機 Docker 實測：註冊、載入範例、評分、匯出 Excel、批改檔 PDF 中文都正常。公開前掃描要推上 GitHub 的 141 個檔案（含 zip 內容）：沒有金鑰、真實學號姓名、個人路徑。新增 test_trial |
+| 4.36 AWS 展示站上線（完成，2026-12-18） | 使用者註冊 AWS 一般帳號 Free plan（US$100 抵用金、6 個月，不會扣款；只能用雪梨區域），設每月 US$10 預算提醒。Lightsail 雪梨 Ubuntu 24.04、1 GB（約 US$7／月）、靜態 IP、防火牆開 443；啟動指令碼裝 Docker、git、2GB swap。主機上從 GitHub 建置映像，SECRET_KEY 隨機產生存在 /etc/gradedesk/env（權限 600），資料在 gradedesk-data volume；Caddy 用 52-65-229-90.sslip.io 自動申請 Let's Encrypt 憑證。外部實測：HTTP 轉 HTTPS、註冊（secure cookie）、自動載入範例、示範評分 6／6、匯出 Excel 都正常。README 加入兩個網址、AWS 步驟和更新方式 |
 | 5. 驗證 | 建立測試資料、人工批改、計算指標、修正問題 |（紙本手寫樣本由使用者準備）
 | 6. 部署與交付 | 部署、docx、pptx、影片、程式碼壓縮檔、口頭報告 |
 

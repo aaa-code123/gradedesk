@@ -1,4 +1,5 @@
 import io
+import logging
 import shutil
 import time
 import uuid
@@ -35,7 +36,9 @@ from app.services.zipsafe import ArchiveError
 from app.templating import templates
 
 # 這裡的頁面都要登入，而且只能看到自己匯入的作業
+logger = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(require_user)])
+MAX_IMPORT_ZIPS = 20  # 一次匯入幾個 zip
 
 
 def _db(request: Request) -> Database:
@@ -79,11 +82,11 @@ def _assignment_or_404(request: Request, assignment_id: int):
 
 
 @router.get("/")
-def index(request: Request, message: str | None = None, error: str | None = None):
+def index(request: Request, message: str | None = None, error: str | None = None, failed: str | None = None):
     rows = queries.assignment_progress(_db(request), _user_id(request))
     groups = queries.group_by_course(rows, queries.extra_courses(_db(request), _user_id(request)))
     return templates.TemplateResponse(request, "index.html", {
-        "groups": groups, "message": message, "error": error,
+        "groups": groups, "message": message, "error": error, "failed": failed,
         "roster_counts": course_service.roster_counts(_db(request), _user_id(request)),
         "totals": {"to_review": sum(r["to_review_count"] or 0 for r in rows),
                    "grading": sum(r["grading_count"] or 0 for r in rows), "assignments": len(rows),
@@ -387,33 +390,56 @@ def student_detail(request: Request, account: str):
 
 
 @router.post("/assignments/import")
-async def import_assignment(request: Request, file: UploadFile = File(...)):
-    source_name = Path(file.filename or "").name
-    if not source_name.lower().endswith(".zip"):
+async def import_assignment(request: Request):
+    """TronClass 打包下載的 zip，可以一次選多個：每個 zip 建立一份作業，其中一個失敗不影響其他的。
+    只選一個時直接進入那份作業（失敗就留在原頁）；選多個時回首頁列出結果。"""
+    uploads = await _form_files(request, "file")
+    if not uploads:
         return _index(request, "請上傳 TronClass 打包下載的 .zip 檔。", 400)
-
-    temp_dir = request.app.state.data_dir / "tmp"
-    temp_dir.mkdir(parents=True, exist_ok=True)
-    temp_path = temp_dir / f"{uuid.uuid4().hex}.zip"
+    if len(uploads) > MAX_IMPORT_ZIPS:
+        return _index(request, f"一次最多 {MAX_IMPORT_ZIPS} 個 zip，請分批上傳。", 400)
     try:
-        size = 0
-        with open(temp_path, "wb") as output:
-            while chunk := await file.read(config.UPLOAD_CHUNK_BYTES):
-                size += len(chunk)
-                if size > config.MAX_UPLOAD_BYTES:
-                    return _index(request, f"檔案超過 {config.MAX_UPLOAD_BYTES // (1024 * 1024)} MB。", 413)
-                output.write(chunk)
-        try:
-            # 解壓縮和計算雜湊比較久，放到執行緒裡，不卡住其他請求
-            assignment_id = await run_in_threadpool(
-                import_zip, _db(request), temp_path, _uploads_dir(request), source_name, _user_id(request)
-            )
-        except (ArchiveError, TronClassFormatError) as error:
-            return _index(request, str(error), 400)
+        saved = await _save_uploads(request, uploads)
+    except manual.ManualError as error:
+        hint = "，請分批上傳。" if len(uploads) > 1 else "。"
+        return _index(request, f"{error}{hint}", 413)
+    db, user_id = _db(request), _user_id(request)
+    done: list[int] = []
+    failed: list[tuple[str, str]] = []
+    try:
+        for name, path in saved:
+            source_name = Path(name).name
+            if not source_name.lower().endswith(".zip"):
+                failed.append((source_name, "請上傳 TronClass 打包下載的 .zip 檔。"))
+                continue
+            try:
+                # 解壓縮和計算雜湊比較久，放到執行緒裡，不卡住其他請求
+                assignment_id = await run_in_threadpool(import_zip, db, path, _uploads_dir(request), source_name, user_id)
+            except (ArchiveError, TronClassFormatError) as error:
+                failed.append((source_name, str(error)))
+                continue
+            except Exception:
+                if len(saved) == 1:
+                    raise
+                logger.exception("批次匯入時有一個 zip 發生未預期的錯誤")
+                failed.append((source_name, "匯入時發生未預期的錯誤"))
+                continue
+            course_service.fill_from_course(db, user_id, assignment_id, add_missing=False)
+            done.append(assignment_id)
     finally:
-        temp_path.unlink(missing_ok=True)
-    course_service.fill_from_course(_db(request), _user_id(request), assignment_id, add_missing=False)
-    return RedirectResponse(f"/assignments/{assignment_id}", status_code=303)
+        _drop_uploads(saved)
+    if len(saved) == 1:
+        if failed:
+            return _index(request, failed[0][1], 400)
+        return RedirectResponse(f"/assignments/{done[0]}", status_code=303)
+    reasons = "；".join(f"{name}（{reason.rstrip('。')}）" for name, reason in failed)
+    if not done:
+        return _index(request, f"{len(failed)} 個檔案都沒有匯入：{reasons}", 400)
+    titles = "、".join(_assignment_or_404(request, assignment_id)["title"] for assignment_id in done)
+    query = {"message": f"已匯入 {len(done)} 份作業：{titles}"}
+    if failed:
+        query["failed"] = f"{len(failed)} 個檔案沒有匯入：{reasons}"
+    return RedirectResponse(f"/?{urlencode(query)}", status_code=303)
 
 
 @router.post("/samples/demo")

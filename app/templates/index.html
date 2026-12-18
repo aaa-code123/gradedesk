@@ -3,6 +3,7 @@
 {% block content %}
 {% if message %}<p class="alert alert-ok" role="status">{{ icon("check-circle") }}<span>{{ message }}</span></p>{% endif %}
 {% if error %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ error }}</span></p>{% endif %}
+{% if failed %}<p class="alert alert-error" role="alert">{{ icon("alert") }}<span>{{ failed }}</span></p>{% endif %}
 {% macro new_course_panel(open=false) %}
 <details class="panel new-course" id="new-course"{% if open or error %} open{% endif %}>
   <summary>{{ icon("book") }}新增課程</summary>

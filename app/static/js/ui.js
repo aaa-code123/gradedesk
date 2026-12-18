@@ -586,7 +586,7 @@
   if (!window.history || !history.replaceState) return;
   var url = new URL(location.href);
   var changed = false;
-  ["message", "error", "prev"].forEach(function (name) {
+  ["message", "error", "failed", "prev"].forEach(function (name) {
     if (url.searchParams.has(name)) { url.searchParams.delete(name); changed = true; }
   });
   if (changed) history.replaceState(history.state, "", url.pathname + url.search + url.hash);

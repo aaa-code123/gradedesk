@@ -211,3 +211,32 @@ def test_grading_progress_shows_retry_wait(client, db):
 def test_regrade_unknown_submission_is_404(client):
     location, _ = _sample(client)
     assert client.post(f"{location}/submissions/99999/grade").status_code == 404
+
+
+def _import_many(client, files):
+    return client.post("/assignments/import", files=[("file", (name, data, "application/zip")) for name, data in files],
+                       follow_redirects=False)
+
+
+def test_import_several_zips_at_once(client, db, sample_zip, uploads_dir, data_dir):
+    good = sample_zip.read_bytes()
+    assert " multiple " in client.get("/assignments/new").text
+    response = _import_many(client, [("一.zip", good), ("壞掉.zip", b"not zip"), ("成績.xlsx", b"x"), ("二.zip", good)])
+    assert response.status_code == 303 and response.headers["location"].startswith("/?")
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 2
+    page = client.get(response.headers["location"]).text
+    assert "已匯入 2 份作業" in page and "2 個檔案沒有匯入" in page
+    assert "壞掉.zip（" in page and "成績.xlsx（" in page
+    assert len(list(uploads_dir.iterdir())) == 2 and list((data_dir / "tmp").iterdir()) == []
+
+
+def test_import_several_zips_all_fail_or_too_many(client, db, monkeypatch):
+    response = _import_many(client, [("a.zip", b"x"), ("b.zip", b"y")])
+    assert response.status_code == 400 and "2 個檔案都沒有匯入" in response.text
+    assert _import_many(client, [(f"{n}.zip", b"x") for n in range(21)]).status_code == 400
+    monkeypatch.setattr("app.config.MAX_UPLOAD_BYTES", 10)
+    response = _import_many(client, [("a.zip", b"0" * 6), ("b.zip", b"0" * 6)])  # 個別沒超過，合計超過
+    assert response.status_code == 413 and "分批" in response.text
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 0

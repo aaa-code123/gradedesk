@@ -11,7 +11,7 @@
   <div class="hero-art">{% include "_illus_upload.html" %}</div>
 </section>
 <nav class="modes" aria-label="新增方式">
-  <a class="mode" href="/assignments/new?mode=zip"{% if mode == "zip" %} aria-current="page"{% endif %}><span class="mode-icon hue-0">{{ icon("package") }}</span><b>TronClass 打包下載</b><span>上傳「打包下載」的 zip 檔</span></a>
+  <a class="mode" href="/assignments/new?mode=zip"{% if mode == "zip" %} aria-current="page"{% endif %}><span class="mode-icon hue-0">{{ icon("package") }}</span><b>TronClass 打包下載</b><span>上傳「打包下載」的 zip 檔，可一次選多個</span></a>
   <a class="mode" href="/assignments/new?mode=folder"{% if mode == "folder" %} aria-current="page"{% endif %}><span class="mode-icon hue-1">{{ icon("folder") }}</span><b>上傳整個資料夾</b><span>已經解壓縮的打包下載資料夾</span></a>
   <a class="mode" href="/assignments/new?mode=manual"{% if mode == "manual" %} aria-current="page"{% endif %}><span class="mode-icon hue-2">{{ icon("pen") }}</span><b>手動建立／紙本作業</b><span>填作業資訊和學生名單，之後再上傳檔案或手寫照片</span></a>
 </nav>
@@ -20,11 +20,11 @@
 {% if mode == "zip" %}
 <section class="card">
   <h2>{{ icon("package") }}上傳 TronClass 打包下載</h2>
-  <p class="muted">課程、學期、截止時間會自動讀出。</p>
+  <p class="muted">課程、學期、截止時間會自動讀出。可以一次選多個 zip，每個 zip 建立一份作業。</p>
   {% call help("怎麼從 TronClass 下載") %}<p>在 TronClass 作業的「作業批改」頁籤勾選學生，按「匯出／打包下載」取得 zip 檔。</p>{% endcall %}
   <form class="upload" action="/assignments/import" method="post" enctype="multipart/form-data">
-    <label class="dropzone">{{ icon("upload") }}<b>選擇 zip 檔</b><span class="muted small">或把檔案拖到這裡・最大 {{ max_upload_mb }} MB</span>
-      <input type="file" name="file" accept=".zip" required aria-label="選擇 zip 檔"></label>
+    <label class="dropzone">{{ icon("upload") }}<b>選擇 zip 檔</b><span class="muted small">可多選，或把檔案拖到這裡・合計最大 {{ max_upload_mb }} MB</span>
+      <input type="file" name="file" accept=".zip" multiple required aria-label="選擇 zip 檔"></label>
     <button type="submit">{{ icon("upload") }}上傳並匯入</button>
   </form>
 </section>
